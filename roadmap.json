@@ -1,0 +1,80 @@
+{
+  "nome": "GazzolaLab",
+  "resumo": "Simulador de circuitos aberto, do projeto até a placa real. Fork do Velxio mantido pela GazzolaTech.",
+  "aviso": "Projeto independente, sem vínculo com o Velxio nem com seu autor. As funções que o Velxio oferece em planos pagos são reescritas do zero, sem usar código fechado.",
+  "atualizado": "2026-12-28",
+  "base": "dcb86dd",
+  "links": {
+    "codigo": "https://github.com/GazzolaTech/velxio",
+    "original": "https://github.com/davidmonterocrespo24/velxio",
+    "licenca": "https://github.com/GazzolaTech/velxio/blob/master/LICENSE"
+  },
+  "estados": { "feito": "Feito", "andamento": "Em andamento", "fazer": "A fazer", "sem_previsao": "Sem previsão" },
+  "esforcos": { "P": "até 1 dia", "M": "alguns dias", "G": "semanas ou meses" },
+  "origens": { "base": "Base do fork", "novo": "Ideia nova", "pago": "Pago ou só no site original", "limite": "Não existe no Velxio" },
+  "fases": [
+    { "titulo": "Base", "resumo": "Preparar o fork e o plano.", "itens": [
+      { "nome": "Fork público", "desc": "Cópia do Velxio na GazzolaTech.", "estado": "feito", "esforco": "P", "origem": "base" },
+      { "nome": "Mapa do código", "desc": "Grafo com 1.996 arquivos e 25.389 pontos ligados.", "estado": "feito", "esforco": "P", "origem": "base" },
+      { "nome": "Fechadura de referência", "desc": "Circuito com ESP32, teclado, display e motor, simulado no Velxio original.", "estado": "feito", "esforco": "M", "origem": "base" },
+      { "nome": "Página de progresso", "desc": "Este mapa.", "estado": "feito", "esforco": "P", "origem": "base" },
+      { "nome": "Nome próprio e link do código", "desc": "Trocar a marca na interface e mostrar o código em execução.", "estado": "fazer", "esforco": "M", "origem": "base" },
+      { "nome": "Automações do fork", "desc": "Desligar as que publicam imagens e avisos do projeto original.", "estado": "fazer", "esforco": "P", "origem": "base" },
+      { "nome": "Emulador guardado", "desc": "Manter cópia própria do QEMU e do código dele, para não depender do site original.", "estado": "fazer", "esforco": "M", "origem": "base" }
+    ]},
+    { "titulo": "Fechadura completa", "resumo": "Operar o circuito por IA e simular o que acontece fora da placa.", "itens": [
+      { "nome": "Operar o circuito pelo MCP", "desc": "Apertar botões e teclas, mover chaves, ler display, LEDs e serial.", "estado": "fazer", "esforco": "M", "origem": "pago" },
+      { "nome": "MCP sem aba aberta", "desc": "O servidor abre o simulador sozinho e devolve imagens da tela.", "estado": "fazer", "esforco": "M", "origem": "novo" },
+      { "nome": "Motor com trinco", "desc": "O trinco se move, aciona os fins de curso e pode travar, com a corrente subindo.", "estado": "fazer", "esforco": "G", "origem": "novo" },
+      { "nome": "Falhas", "desc": "Queda de energia, fio solto e sensor preso.", "estado": "fazer", "esforco": "M", "origem": "novo" },
+      { "nome": "Duração das pilhas", "desc": "Consumo dormindo e acordado, com estimativa em dias.", "estado": "fazer", "esforco": "M", "origem": "novo" },
+      { "nome": "Bateria recarregável", "desc": "Células de lítio com carga por USB-C embaixo, por fora e por dentro.", "estado": "fazer", "esforco": "M", "origem": "novo" },
+      { "nome": "Rádio com distância", "desc": "Perda de sinal por metros e paredes.", "estado": "fazer", "esforco": "M", "origem": "novo" }
+    ]},
+    { "titulo": "Placa real", "resumo": "Levar a simulação para o ESP32 de verdade.", "itens": [
+      { "nome": "Gravar pelo navegador", "desc": "ESP32 no USB recebe o mesmo código da simulação.", "estado": "fazer", "esforco": "M", "origem": "pago" },
+      { "nome": "Espelhar a placa", "desc": "A tela mostra botões, LEDs e display da placa real.", "estado": "fazer", "esforco": "G", "origem": "novo" },
+      { "nome": "Parte real, parte simulada", "desc": "Por exemplo, ESP32 real com motor e teclado simulados.", "estado": "fazer", "esforco": "G", "origem": "novo" },
+      { "nome": "Medido contra simulado", "desc": "As medições do multímetro ajustam o modelo.", "estado": "fazer", "esforco": "M", "origem": "novo" }
+    ]},
+    { "titulo": "Placa de circuito (PCB)", "resumo": "Editor dentro do simulador, com base no tscircuit, para encomendar em fábrica.", "itens": [
+      { "nome": "Ligações do projeto", "desc": "Extrair do circuito a lista de peças e conexões da placa.", "estado": "fazer", "esforco": "M", "origem": "novo" },
+      { "nome": "Biblioteca de encaixes", "desc": "Medidas e furos de cada peça; sem elas, a peça não entra na placa.", "estado": "fazer", "esforco": "G", "origem": "novo" },
+      { "nome": "ESP32 encaixado ou soldado", "desc": "DevKit em soquete ou só o módulo, à escolha em cada projeto.", "estado": "fazer", "esforco": "M", "origem": "novo" },
+      { "nome": "Editor de placa", "desc": "Posicionar peças e traçar trilhas em duas camadas.", "estado": "fazer", "esforco": "G", "origem": "novo" },
+      { "nome": "Trilhas automáticas e verificação", "desc": "Largura conforme a corrente e checagem das regras da fábrica.", "estado": "fazer", "esforco": "G", "origem": "novo" },
+      { "nome": "Arquivos de fabricação", "desc": "Gerber, furação, lista de peças e exportação para o KiCad.", "estado": "fazer", "esforco": "M", "origem": "novo" },
+      { "nome": "Primeira placa fabricada", "desc": "A da fechadura, montada e testada.", "estado": "fazer", "esforco": "G", "origem": "novo" }
+    ]},
+    { "titulo": "Do projeto à peça", "resumo": "O que falta para montar sem adivinhar.", "itens": [
+      { "nome": "Lista de compras", "desc": "Peças do projeto com preços no Brasil.", "estado": "fazer", "esforco": "M", "origem": "novo" },
+      { "nome": "Caixa 3D", "desc": "Modelo para imprimir a partir da placa.", "estado": "fazer", "esforco": "G", "origem": "novo" },
+      { "nome": "Guia de montagem", "desc": "Passo a passo das ligações e dos testes.", "estado": "fazer", "esforco": "M", "origem": "novo" }
+    ]},
+    { "titulo": "Funções dos planos pagos", "resumo": "Só as úteis para automação, reescritas do zero.", "itens": [
+      { "nome": "Lista de materiais em CSV", "desc": "Exportar as peças do circuito.", "estado": "fazer", "esforco": "P", "origem": "pago" },
+      { "nome": "Imagem do circuito", "desc": "Salvar o desenho em PNG.", "estado": "fazer", "esforco": "M", "origem": "pago" },
+      { "nome": "Bibliotecas próprias em .zip", "desc": "Enviar bibliotecas do Arduino que não estão no catálogo.", "estado": "fazer", "esforco": "M", "origem": "pago" },
+      { "nome": "Salvar no servidor", "desc": "Projetos guardados fora do navegador, com salvamento automático.", "estado": "fazer", "esforco": "M", "origem": "pago" },
+      { "nome": "Leitor RFID e drivers de motor", "desc": "RC522, DRV8833 e L298N.", "estado": "fazer", "esforco": "G", "origem": "pago" },
+      { "nome": "Sensores de automação", "desc": "Temperatura, luz, corrente, solo e vazão.", "estado": "fazer", "esforco": "G", "origem": "pago" },
+      { "nome": "Rede WiFi com nome próprio", "desc": "Simular a rede da casa em vez das redes fixas.", "estado": "fazer", "esforco": "M", "origem": "pago" },
+      { "nome": "Acesso à rede local", "desc": "A placa simulada conversa com aparelhos da casa.", "estado": "fazer", "esforco": "G", "origem": "pago" },
+      { "nome": "Assistente de IA no editor", "desc": "Monta, programa e corrige o circuito.", "estado": "fazer", "esforco": "G", "origem": "pago" }
+    ]},
+    { "titulo": "Sem previsão", "resumo": "Mapeado, mas fora da fila atual.", "itens": [
+      { "nome": "NodeMCU (ESP8266)", "desc": "Precisa de um emulador novo; por enquanto, use ESP32.", "estado": "sem_previsao", "esforco": "G", "origem": "limite" },
+      { "nome": "Bluetooth (BLE)", "desc": "Hoje é só detectado, sem troca de dados.", "estado": "sem_previsao", "esforco": "G", "origem": "limite" },
+      { "nome": "WiFi no ESP32-S3", "desc": "O emulador não simula o rádio dessa placa.", "estado": "sem_previsao", "esforco": "G", "origem": "limite" },
+      { "nome": "ESP32-C6", "desc": "Falta o emulador na versão aberta.", "estado": "sem_previsao", "esforco": "G", "origem": "pago" },
+      { "nome": "Raspberry Pi com Linux", "desc": "Exige imagem de sistema e emulador próprios.", "estado": "sem_previsao", "esforco": "G", "origem": "pago" },
+      { "nome": "STM32", "desc": "Falta o emulador na versão aberta.", "estado": "sem_previsao", "esforco": "G", "origem": "pago" },
+      { "nome": "WiFi do Pico W", "desc": "Falta simular o chip de rádio.", "estado": "sem_previsao", "esforco": "G", "origem": "pago" },
+      { "nome": "Testes automáticos de cenário", "desc": "Roteiros gravados que rodam a cada mudança.", "estado": "sem_previsao", "esforco": "M", "origem": "pago" },
+      { "nome": "Várias placas e Home Assistant", "desc": "Simular a casa inteira.", "estado": "sem_previsao", "esforco": "G", "origem": "novo" },
+      { "nome": "Sincronizar com o GitHub", "desc": "Cada salvamento vira um commit.", "estado": "sem_previsao", "esforco": "M", "origem": "pago" },
+      { "nome": "Gravar e rever a simulação", "desc": "Histórico com reprodução.", "estado": "sem_previsao", "esforco": "M", "origem": "pago" },
+      { "nome": "Aplicativo de desktop", "desc": "Versão instalável.", "estado": "sem_previsao", "esforco": "G", "origem": "pago" }
+    ]}
+  ]
+}

@@ -1,0 +1,129 @@
+<!doctype html>
+<html lang="pt-BR" data-theme-toggle="none">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>GazzolaLab: mapa e progresso</title>
+<meta name="description" content="O que está feito, em andamento e a fazer no GazzolaLab, simulador de circuitos aberto, no desenho de uma fechadura que se completa a cada missão.">
+<link rel="canonical" href="https://gazzolatech.github.io/velxio/">
+<meta property="og:type" content="website">
+<meta property="og:locale" content="pt_BR">
+<meta property="og:site_name" content="GazzolaLab">
+<meta property="og:url" content="https://gazzolatech.github.io/velxio/">
+<meta property="og:title" content="GazzolaLab: mapa e progresso">
+<meta property="og:description" content="O que está feito, em andamento e a fazer no GazzolaLab, simulador de circuitos aberto, no desenho de uma fechadura que se completa a cada missão.">
+<meta name="color-scheme" content="light dark">
+<meta name="theme-color" content="">
+<script>
+{{TEMA}}
+</script>
+<link rel="icon" id="icone" href="data:,">
+<style>
+{{TOKENS}}
+{{CSS}}
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false">
+  <symbol id="e-feito" viewBox="0 0 18 18"><circle cx="9" cy="9" r="8" fill="currentColor"/><path d="M5.4 9.3l2.5 2.5 4.8-5.2" fill="none" stroke="var(--visto,var(--gl-superficie))" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="e-andamento" viewBox="0 0 18 18"><circle cx="9" cy="9" r="7.25" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M9 1.75a7.25 7.25 0 0 0 0 14.5z" fill="currentColor"/></symbol>
+  <symbol id="e-fazer" viewBox="0 0 18 18"><circle cx="9" cy="9" r="7.25" fill="none" stroke="currentColor" stroke-width="1.5"/></symbol>
+  <symbol id="e-sem_previsao" viewBox="0 0 18 18"><circle cx="9" cy="9" r="7.25" fill="none" stroke="currentColor" stroke-width="1.5" stroke-dasharray="2.6 1.955"/></symbol>
+</svg>
+<noscript>
+  <div class="reserva">
+    <h1>GazzolaLab</h1>
+    <p>Simulador de circuitos aberto, do projeto até a placa real. O desenho desta página precisa de JavaScript para aparecer.</p>
+    <a class="botao cheio" href="https://github.com/GazzolaTech/velxio">Abrir o código no GitHub</a>
+  </div>
+</noscript>
+
+<div id="app" hidden>
+  <a class="pular" href="#painel">Pular para as missões</a>
+  <header class="topo">
+    <h1 id="nome"></h1>
+    <p class="resumo"><span id="resumo"></span> <span class="data">Atualizado em <time id="data"></time>.</span></p>
+    <nav class="links" aria-label="Repositórios">
+      <a class="botao cheio" id="l-codigo">Código</a>
+      <a class="botao" id="l-original">Velxio original</a>
+    </nav>
+    <button type="button" class="tema" id="tema"><svg viewBox="0 0 24 24" aria-hidden="true"><path id="tema-desenho"/></svg></button>
+  </header>
+
+  <main>
+    <section class="placar" id="placar" aria-label="Progresso do projeto">
+      <div class="nivel"><span>Nível</span><b id="nivel"></b></div>
+      <div class="pontos">
+        <p class="soma"><b id="ganhos"></b> <span id="de-total"></span></p>
+        <div class="barra-fases" id="barra" aria-hidden="true"></div>
+        <p class="falta" id="falta"></p>
+      </div>
+      <div class="agora" id="agora">
+        <h2 class="rotulo" id="t-atual">Missão atual</h2>
+        <div id="atual"></div>
+      </div>
+      <div class="depois">
+        <h2 class="rotulo">Próximas missões<span id="sem-atual" hidden> (nenhuma em andamento agora)</span></h2>
+        <ol id="proximas"></ol>
+      </div>
+    </section>
+
+    <section class="filtros" aria-label="Filtros">
+      <div role="group" aria-labelledby="t-estado"><h2 class="rotulo" id="t-estado">Estado</h2><div class="opcoes" id="f-estado"></div></div>
+      <div role="group" aria-labelledby="t-origem"><h2 class="rotulo" id="t-origem">Origem</h2><div class="opcoes" id="f-origem"></div></div>
+      <div class="situacao"><p role="status" aria-live="polite" id="situacao"></p><button type="button" class="texto" id="limpar" hidden>Limpar filtros</button></div>
+    </section>
+
+    <div class="bancada">
+      <div class="lado-desenho">
+        <section class="folha" aria-labelledby="t-desenho">
+          <h2 class="sr" id="t-desenho">Fechadura em vista explodida: escolha um conjunto para ver as missões</h2>
+          <div class="desenho" id="desenho"></div>
+          <div class="montada">
+            <figure><div id="montada-frente"></div><figcaption>Montada, lado de fora</figcaption></figure>
+            <figure><div id="montada-verso"></div><figcaption>Montada, lado de dentro</figcaption></figure>
+          </div>
+          <div class="legenda">
+            <ul id="legenda"></ul>
+            <p>Cada peça representa uma missão, e cada conjunto, uma fase. É uma metáfora: a peça mostra o andamento, não o que a missão entrega. O desenho é ilustrativo, e os componentes serão definidos na fase de hardware.</p>
+          </div>
+        </section>
+        <section class="insignias" aria-labelledby="t-insignias">
+          <h2 class="titulo" id="t-insignias">Insígnias <span id="n-insignias"></span></h2>
+          <ul id="insignias"></ul>
+        </section>
+      </div>
+      <section class="painel" id="painel" tabindex="-1" aria-labelledby="p-titulo">
+        <header>
+          <p class="rotulo" id="p-sobre"></p>
+          <h2 id="p-titulo"></h2>
+          <p id="p-resumo"></p>
+          <div class="p-barra"><span class="trilho" id="p-trilho" aria-hidden="true"></span><span id="p-conta"></span></div>
+          <button type="button" class="texto" id="alcance"></button>
+        </header>
+        <div id="grupos"></div>
+        <p class="regra" id="regra"></p>
+      </section>
+    </div>
+
+    <details class="fora" id="fora">
+      <summary><h2 id="fora-titulo"></h2><span id="fora-resumo"></span><span class="conta" id="fora-conta"></span></summary>
+      <ul class="cartoes" id="fora-itens"></ul>
+    </details>
+    <p class="sr" aria-live="polite" id="aviso-ficha"></p>
+  </main>
+
+  <footer class="rodape">
+    <p id="aviso"></p>
+    <div><a id="l-licenca">Licença AGPLv3</a><span>Commit de base: <b id="base"></b></span><span>Fonte Archivo, licença SIL OFL 1.1</span></div>
+  </footer>
+</div>
+<script type="application/json" id="dados">
+{{DADOS}}
+</script>
+<script>
+{{DESENHO}}
+{{APP}}
+</script>
+</body>
+</html>
