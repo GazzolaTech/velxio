@@ -6,6 +6,8 @@ on:
 
 jobs:
   notify:
+    # The fork does not publish: upstream only.
+    if: github.repository == 'davidmonterocrespo24/velxio'
     runs-on: ubuntu-latest
     steps:
       - name: Send issue to Discord

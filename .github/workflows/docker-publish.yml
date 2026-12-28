@@ -12,6 +12,8 @@ env:
 
 jobs:
   build-and-push-image:
+    # The fork does not publish: upstream only.
+    if: github.repository == 'davidmonterocrespo24/velxio'
     runs-on: ubuntu-latest
     permissions:
       contents: read
