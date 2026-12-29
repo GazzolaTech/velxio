@@ -38,6 +38,7 @@ import { registerEditorCommand } from '../lib/editorCommands';
 import { takeNewProjectRequest } from '../lib/newProjectRequest';
 import { whenNewsClear } from '../lib/newsGate';
 import { EditorMenuBar } from '../components/editor/EditorMenuBar';
+import { AgentControl } from '../components/editor/AgentControl';
 import type { CompilationLog } from '../utils/compilationLogger';
 import { isTypingTarget } from '../utils/isTypingTarget';
 import '../App.css';
@@ -639,6 +640,10 @@ export const EditorPage: React.FC = () => {
         editorMenu={!isMobile ? <EditorMenuBar /> : undefined}
         editorToolbar={unifiedToolbar}
       />
+
+      {/* A row of its own, so it covers neither the canvas nor the code. Like
+          the menu that turns it on, it is not there on a phone. */}
+      {!isMobile && <AgentControl />}
 
       {/* ── Mobile tab bar (top, above panels) ── */}
       {isMobile && (

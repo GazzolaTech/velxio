@@ -37,6 +37,7 @@ import {
   getEditorCommandsVersion,
   type EditorCommandId,
 } from '../../lib/editorCommands';
+import { automationBridge } from '../../lib/automationBridge';
 import './EditorMenuBar.css';
 
 type Item =
@@ -78,6 +79,13 @@ export const EditorMenuBar: React.FC = () => {
 
   // Re-render when owners (un)register their commands.
   useSyncExternalStore(subscribeEditorCommands, getEditorCommandsVersion);
+
+  // The agent row reads as what it will do: turn on, or turn off.
+  const agent = useSyncExternalStore(
+    automationBridge.subscribe,
+    () => automationBridge.getState().status,
+  );
+  const agentOn = agent === 'on' || agent === 'connecting';
 
   const location = useLocation();
   const navigate = useNavigate();
@@ -246,6 +254,14 @@ export const EditorMenuBar: React.FC = () => {
     { kind: 'command', id: 'sim.run', label: t('editor.menu.run', 'Run') },
     { kind: 'command', id: 'sim.stop', label: t('editor.toolbar.stop', 'Stop') },
     { kind: 'command', id: 'sim.resetBoard', label: t('editor.toolbar.reset', 'Reset') },
+    { kind: 'separator' },
+    {
+      kind: 'command',
+      id: 'sim.agentControl',
+      label: agentOn
+        ? t('editor.agent.turnOff', 'Turn off AI agent')
+        : t('editor.agent.turnOn', 'Turn on AI agent'),
+    },
   ];
 
   const viewItems: Item[] = [
@@ -304,6 +320,7 @@ export const EditorMenuBar: React.FC = () => {
   const menu = (which: 'file' | 'edit' | 'view' | 'run' | 'account' | 'help', label: string, items: Item[]): React.ReactNode => (
     <div className="emb-root" key={which}>
       <button
+        data-menu={which}
         className={`emb-trigger${open === which ? ' emb-trigger-open' : ''}`}
         aria-haspopup="menu"
         aria-expanded={open === which}

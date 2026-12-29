@@ -59,6 +59,9 @@ export type EditorCommandId =
   | 'sim.run'
   | 'sim.stop'
   | 'sim.resetBoard'
+  // Lets an external AI agent operate the simulation open in this tab, or
+  // stops it. Registered by AgentControl (not the pro project.connectAgent).
+  | 'sim.agentControl'
   | 'view.toggleExplorer'
   | 'view.toggleConsole'
   | 'view.reset'
