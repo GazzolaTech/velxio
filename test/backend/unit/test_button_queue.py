@@ -29,10 +29,12 @@ def polling(until_s: float) -> ReadPace:
 
 # ── the state of one pin ─────────────────────────────────────────────────────
 
-def count_presses(taps, pauses, until_ms: int, queued: bool = True) -> int:
+def count_presses(taps, pauses, until_ms: int, queued: bool = True,
+                  pace: ReadPace | None = None, busy_ms: int = 0) -> int:
     """Taps [(down_ms, up_ms)] on an active-LOW button, read every 10 ms by a
-    sketch with a 30 ms debounce that does not run during `pauses`."""
-    pace = polling(-0.01)
+    sketch with a 30 ms debounce that does not run during `pauses`, nor reads
+    for `busy_ms` after each press it takes (a slow LCD)."""
+    pace = pace or polling(-0.01)
     btn = ButtonPin(PIN, 1, pace)
     events = sorted([(d, 0) for d, _ in taps] + [(u, 1) for _, u in taps])
     level = stable = raw = 1
@@ -62,7 +64,27 @@ def count_presses(taps, pauses, until_ms: int, queued: bool = True) -> int:
         elif ms - raw_since >= 30 and raw != stable:
             stable = raw
             presses += stable == 0
+            if stable == 0 and busy_ms:
+                next_read = ms + busy_ms
     return presses
+
+
+def delays(btn: ButtonPin, came: dict[int, int]) -> list[int]:
+    """How late each level {ms: level} gets in, in ms, when no read lets it."""
+    entered, timer = [], None
+    for ms in range(min(came), max(came) + 1000):
+        now = ms / 1000
+        if ms in came:
+            entered += [(ms, to) for _, to in btn.press(came[ms], came[ms] == 0, now)]
+        if timer is not None and ms >= timer:
+            timer = None
+            if btn.due_in(now) is not None:
+                entered += [(ms, to) for _, to in btn.tick(now)]
+        due = btn.due_in(now)
+        if timer is None and due is not None:
+            timer = ms + max(1, round(due * 1000))
+    assert [to for _, to in entered] == list(came.values())
+    return [at - ms for (at, _), ms in zip(entered, came)]
 
 
 TAPS = [(200 + 400 * i, 450 + 400 * i) for i in range(5)]
@@ -79,6 +101,18 @@ def test_a_pause_loses_no_press():
     assert count_presses(TAPS, PAUSES, 2800) == 5
     assert count_presses([(200, 250)], [(190, 500)], 1200) == 1
     assert count_presses([(1200, 1450), (1600, 1850)], [(1190, 1790)], 2600) == 2
+
+
+STARTING = [(0, 250), (400, 650), (800, 1050)]
+
+
+def test_no_press_is_lost_when_it_comes_as_the_firmware_starts():
+    """The first read comes after the press, and an LCD hides the release."""
+    assert count_presses(STARTING, [(0, 190)], 1600, pace=ReadPace(), busy_ms=220) == 3
+
+
+def test_a_whole_tap_before_the_first_read_is_not_seen_and_costs_no_other():
+    assert count_presses(STARTING, [(0, 400)], 1600, pace=ReadPace(), busy_ms=220) == 2
 
 
 def look(btn: ButtonPin) -> None:
@@ -113,7 +147,7 @@ def test_a_guest_that_reads_nothing_gets_the_level_at_the_ceiling():
     assert btn.press(1, False, 10.95) == [(PIN, 1)]
 
 
-def test_a_sketch_that_reads_only_while_it_is_down_does_not_poll():
+def test_a_sketch_that_reads_only_while_it_is_down_waits_once():
     pace = ReadPace()
     btn = ButtonPin(PIN, 1, pace)
     for start in (1.0, 2.0, 3.0):
@@ -122,7 +156,12 @@ def test_a_sketch_that_reads_only_while_it_is_down_does_not_poll():
             pace.look((start + i / 100) * 1e6, start + i / 100, not btn.down)
         look(btn)
         btn.press(1, False, start + 0.25)
-        assert btn.press(0, True, start + 0.4) == [(PIN, 0)]
+        changes = btn.press(0, True, start + 0.4)
+        if start == 1.0:  # it may be a loop that is starting
+            assert changes == []
+            for _ in range(UNSEEN_STEPS):
+                changes = btn.tick(start + 0.4)
+        assert changes == [(PIN, 0)]
         look(btn)
         btn.press(1, False, start + 0.6)
 
@@ -134,17 +173,23 @@ def test_a_double_click_on_an_interrupt_does_not_wait_for_a_sensor_read_now_and_
         for i in range(5):
             at = 2 * burst + i * 0.005
             pace.look(at * 1e6, at, True)
-    btn = ButtonPin(PIN, 1, pace)
-    came = {8300: 0, 8380: 1, 8460: 0, 8540: 1}
-    entered = []
-    for ms in range(8300, 9000):
-        now = ms / 1000
-        changes = btn.press(came[ms], came[ms] == 0, now) if ms in came else []
-        if not changes and btn.due_in(now) == 0:
-            changes = btn.tick(now)
-        entered += [(ms, level) for _, level in changes]
-    assert [level for _, level in entered] == [0, 1, 0, 1]
-    assert all(at - ms <= 101 for (at, _), ms in zip(entered, came))
+    late = delays(ButtonPin(PIN, 1, pace), {8300: 0, 8380: 1, 8460: 0, 8540: 1})
+    assert max(late) <= 101
+
+
+def test_that_sketch_waits_once_at_most_as_it_starts():
+    pace = ReadPace()
+    for at in (0.0, 0.005, 0.01):
+        pace.look(at * 1e6, at, True)
+    late = delays(ButtonPin(PIN, 1, pace),
+                  {1000: 0, 1250: 1, 1400: 0, 1650: 1, 2400: 0, 2650: 1, 2800: 0, 3050: 1})
+    assert max(late) <= 510
+    assert late[4:] == [0, 0, 0, 0]
+
+
+def test_a_sketch_on_interrupts_alone_never_waits():
+    late = delays(ButtonPin(PIN, 1, ReadPace()), {1000: 0, 1250: 1, 1400: 0, 1650: 1})
+    assert late == [0, 0, 0, 0]
 
 
 def test_the_pace_of_the_reads():

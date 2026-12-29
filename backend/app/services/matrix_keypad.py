@@ -82,6 +82,10 @@ POLLS_US = 150_000
 POLLED_MAX_US = 4_000_000
 # ... and is over once the last read is this old, in host time.
 POLL_STALE_S = 2.0
+# A guest is new, neither polling nor not, until this many silences this long:
+# one can be the end of a setup() that read a pin, two are bursts.
+SILENCE_US = 500_000
+NEW_SILENCES = 2
 
 
 def wire_list(value) -> list[int]:
@@ -245,26 +249,38 @@ class ReadPace:
         self._last_us = 0.0
         self._polled_us = 0.0
         self._silent = True          # no read since a state gave way unseen
+        self._new = NEW_SILENCES     # silences left before it is not; 0: known
 
     def look(self, guest_us: float, now_s: float, at_rest: bool) -> None:
         """A read, some milliseconds after the last one told. One made with a
         button down proves nothing: the press may have woken the sketch."""
         gap = guest_us - self._last_us
-        if at_rest and self.last_s > float('-inf'):
+        if at_rest and self.was_read:
             if gap > POLL_GAP_MAX_US:
                 self._polled_us /= 2
+                if gap > SILENCE_US and self._new:
+                    self._new -= 1
             else:
                 self._polled_us = min(self._polled_us + max(gap, 0), POLLED_MAX_US)
         self._last_us = guest_us
         self.last_s = now_s
         self._silent = False
 
+    @property
+    def was_read(self) -> bool:
+        return self.last_s > float('-inf')
+
     def gave_up(self) -> None:
         self._silent = True
+        if self.was_read:  # else it may be in its setup() still
+            self._new = 0
 
-    def polls(self, now_s: float) -> bool:
-        return (not self._silent and self._polled_us >= POLLS_US
-                and now_s - self.last_s < POLL_STALE_S)
+    def polls(self, now_s: float) -> bool | None:
+        """None: not known yet."""
+        if (not self._silent and self._polled_us >= POLLS_US
+                and now_s - self.last_s < POLL_STALE_S):
+            return True
+        return None if self._new else False
 
 
 class ButtonPin(HeldStates):
@@ -307,7 +323,9 @@ class ButtonPin(HeldStates):
 
     def _enter(self, held, now_s: float) -> list[tuple[int, int]]:
         # Settled here and not later: a pause from now on changes nothing.
+        # (Not known yet, on_read still tells the first read from none at all.)
         self._polled = self._pace.polls(now_s)
+        self._was_read = self._pace.was_read
         return super()._enter(held, now_s)
 
     def _settle(self) -> list[tuple[int, int]]:
