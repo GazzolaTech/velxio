@@ -25,10 +25,18 @@ Resolution, the tab's tiers:
   2. No strong driver: the module pulls. All up is HIGH, all down is LOW; an
      up and a down from two modules is a divider at mid-rail, no logic level,
      and the pad is left where it was (the tab says so once).
-  3. The MCU's own internal pull is never consulted: a module pull on the pad
-     beats it either way (the smaller resistor sets the divider), and a pad
-     with no module pull is not managed here at all, so everything that was
-     true of it before stays true.
+  3. The MCU's own internal pull never moves a pad with a module pull: that
+     beats it either way (the smaller resistor sets the divider). A pad with
+     no module pull is not managed here, but for the one thing below.
+
+The MCU's own pull (`mcu_pulls`). The tab hears of it from a 100 ms poll and
+answers with a level, and until then the input register kept the 0 it has out
+of reset: a button on INPUT_PULLUP read as pressed for the first tens of ms.
+So as a pull comes on, or the guest lets go of a pad that has one, the pad is
+put at the pull's level here, once. Not a pad with a strong driver, and what
+the tab says afterwards is written over it. A level the tab injected that is
+the very one of the pull in force is no driver: the tab sends that for a pad
+with nothing on it.
 
 An injection is strong until the guest drives the pad as an output, which is
 the tab's rule too: the store releases a host-held pad when the guest
@@ -90,6 +98,12 @@ class PadModel:
         self._inject: dict[int, int] = {}
         # The level the model last knows the pad's input register at.
         self._pad: dict[int, int] = {}
+        # The MCU's own pull on each pad: 0 none, 1 up, 2 down.
+        self._mcu_pull: dict[int, int] = {}
+        # Injected pads whose level the MCU's own pull accounts for.
+        self._at_pull: set[int] = set()
+        # Pads the guest stopped driving since its pulls were last looked at.
+        self._let_go: set[int] = set()
         # Pads whose two opposite module pulls were already reported.
         self._fight_noted: set[int] = set()
 
@@ -140,6 +154,7 @@ class PadModel:
 
     def guest_dir(self, pin: int, output: bool) -> None:
         """The guest made the pad an output (True) or released it (False)."""
+        was_output = self._dir.get(pin) == 1
         self._dir[pin] = 1 if output else 0
         if output:
             # The host lets go of a pad the guest drives (the tab's rule).
@@ -147,7 +162,33 @@ class PadModel:
             # register itself when the pad becomes an output.
             self._inject.pop(pin, None)
             return
+        if was_output:
+            self._let_go.add(pin)
         self._resolve(pin)
+
+    def pulls_due(self) -> bool:
+        """Did the guest let go of a pad `mcu_pulls` has not seen since?"""
+        return bool(self._let_go)
+
+    def mcu_pulls(self, pulls: dict[int, int]) -> None:
+        """The MCU's own pulls as its registers have them now, every pad's
+        (0 none, 1 up, 2 down). Asked at a read rather than at the direction
+        write: pinMode sets the direction before the pull."""
+        for pin, pull in pulls.items():
+            if self._mcu_pull.get(pin, 0) == pull and pin not in self._let_go:
+                continue
+            self._mcu_pull[pin] = pull
+            if pull and not self._held(pin):
+                level = 1 if pull == 1 else 0
+                self._pad[pin] = level
+                self._write(pin, level)
+        self._let_go.clear()
+
+    def _held(self, pin: int) -> bool:
+        """Does something stronger than the MCU's own pull have the pad?"""
+        return (pin in self._pulls or self._dir.get(pin) == 1 or pin in self._chips
+                or (pin in self._inject and pin not in self._at_pull)
+                or (self._skip is not None and self._skip(pin)))
 
     # ── the tab's injections ──────────────────────────────────────────────
 
@@ -156,6 +197,10 @@ class PadModel:
         v = level & 1
         self._inject[pin] = v
         self._pad[pin] = v
+        if self._mcu_pull.get(pin, 0) == (1 if v else 2):
+            self._at_pull.add(pin)
+        else:
+            self._at_pull.discard(pin)
 
     # ── chips hosted in the worker ────────────────────────────────────────
 

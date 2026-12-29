@@ -36,6 +36,11 @@ export function strapOf(sim: object, pin: number): boolean | undefined {
   return straps.get(sim)?.get(pin);
 }
 
+/** All that noteStraps was told last. */
+export function strapsOf(sim: object): ReadonlyMap<number, boolean> {
+  return straps.get(sim) ?? new Map();
+}
+
 /** The level `pin` of `sim` is to be put at as its pull comes on: `high`, the pull's own, unless the circuit holds the pad. */
 export function seedPull(sim: object, pin: number, high: boolean): boolean {
   const strap = strapOf(sim, pin);

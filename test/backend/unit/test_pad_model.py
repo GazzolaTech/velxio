@@ -5,8 +5,9 @@ on a line"):
 
   strong (the guest's output, a hosted chip, the tab's injection) beats a
   module pull; a module pull beats the MCU's internal pull the other way (the
-  model never reads it); up and down from two modules leaves the pad; a pad
-  with no module pull is not touched.
+  model never lets it move such a pad); up and down from two modules leaves
+  the pad; a pad with no module pull is touched only as the MCU's own pull
+  comes on (McuPull).
 
 The model writes through a recorder here, which stands in for
 qemu_picsimlab_set_pin; test_board_buses_worker_pads.py runs it inside the
@@ -222,6 +223,51 @@ class TheMap(unittest.TestCase):
         r.pads.guest_level(DIO, 0)
         r.pads.guest_dir(DIO, False)
         self.assertEqual(r.writes, [])
+
+
+class McuPull(unittest.TestCase):
+    """INPUT_PULLUP on a pad no module pulls: the level is there at the first
+    read, before the tab has heard of the pull."""
+
+    def test_a_pull_that_comes_on_moves_the_pad_once(self):
+        r = Rig()
+        r.pads.mcu_pulls({DIO: 1, CLK: 2, FREE: 0})
+        r.pads.mcu_pulls({DIO: 1, CLK: 2, FREE: 0})
+        self.assertEqual(r.writes, [(DIO, 1), (CLK, 0)])
+        self.assertEqual(r.moved, [], 'chips do not hear of it')
+
+    def test_a_pull_that_goes_off_leaves_the_level(self):
+        r = Rig()
+        r.pads.mcu_pulls({DIO: 1})
+        r.pads.mcu_pulls({DIO: 0})
+        self.assertEqual(r.writes, [(DIO, 1)])
+
+    def test_a_chip_that_drives_the_pad_keeps_it(self):
+        r = Rig()
+        r.pads.chip_drive(DIO, 'chip', 0)
+        r.pads.mcu_pulls({DIO: 1})
+        self.assertEqual(r.writes, [])
+
+    def test_a_level_from_the_tab_keeps_the_pad_unless_it_is_the_pull_s_own(self):
+        r = Rig()
+        r.pads.inject(DIO, 0)
+        r.pads.mcu_pulls({DIO: 1})
+        self.assertEqual(r.writes, [], 'a button held down')
+        r.pads.inject(DIO, 1)
+        r.pads.mcu_pulls({DIO: 2})
+        self.assertEqual(r.writes, [(DIO, 0)], 'let go, it was at the pull')
+
+    def test_an_output_is_left_alone_until_the_guest_lets_go(self):
+        r = Rig()
+        r.pads.guest_level(DIO, 0)
+        r.pads.guest_dir(DIO, True)
+        r.pads.mcu_pulls({DIO: 1})
+        self.assertEqual(r.writes, [])
+        r.pads.guest_dir(DIO, False)
+        self.assertTrue(r.pads.pulls_due())
+        r.pads.mcu_pulls({DIO: 1})
+        self.assertEqual(r.writes, [(DIO, 1)])
+        self.assertFalse(r.pads.pulls_due())
 
 
 if __name__ == '__main__':
