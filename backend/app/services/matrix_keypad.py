@@ -35,12 +35,35 @@ firmware reads on an input, and an output ignores it. So "released" here means
 the idle level, which is what the pad's pull gives (a pull-down reads 0,
 anything else 1: every keypad circuit idles on pull-ups).
 
-Pure: no QEMU, no threads. The worker applies the (gpio, level) pairs the
-methods return.
+Held states can go through a queue (queue_held). A loaded host pauses the
+guest, or delivers two canvas events back to back, and a press or a release
+then lasts less in the guest than its debounce needs: the key is never seen.
+So a state gives way to the next one only once the guest has LOOKED at it for
+OBSERVE_US, counted between its GPIO reads with each interval capped, so that
+a pause does not count. A guest that does not read its pins (a sketch on
+interrupts, a deep sleep) is given a ceiling in host time instead.
+
+Pure: no QEMU, no threads, no clock of its own. The worker applies the
+(gpio, level) pairs the methods return, and serialises the calls.
 """
 from __future__ import annotations
 
+from collections import deque
 from typing import Callable, Iterable
+
+# Guest time a state must have been looked at: a 30 ms debounce sampled every
+# 10 ms, twice over.
+OBSERVE_US = 80_000
+# The most one interval between two reads counts for: twice a 10 ms scan.
+READ_GAP_MAX_US = 20_000
+# Host time after which a state gives way unseen. Long for a guest known to
+# poll (it is paused, wait for it); short for one that does not, below the
+# default gap between two keys (150 ms) so that it is never made to lag.
+UNSEEN_MAX_POLLED_S = 0.5
+UNSEEN_MAX_S = 0.1
+# States that may wait. One more pushes the oldest in, unseen: none is dropped,
+# and a sketch slower than the keys lags by this many states at most.
+QUEUE_MAX = 8
 
 
 def wire_list(value) -> list[int]:
@@ -81,6 +104,12 @@ class MatrixKeypad:
         self._latch: dict[int, int] = {}
         # Last level set on each wire's input; None = never set.
         self._applied: dict[int, int | None] = {p: None for p in self.wires}
+        # States waiting for `held` to be seen, oldest first.
+        self._queue: deque[set[tuple[int, int]]] = deque()
+        self._seen_us = 0.0
+        self._last_read_us: float | None = None
+        self._since_s = float('-inf')  # host time `held` came into force
+        self._polled = False           # the guest was last known to poll
 
     # ── firmware events ────────────────────────────────────────────────────
 
@@ -110,7 +139,66 @@ class MatrixKeypad:
     # ── canvas events ──────────────────────────────────────────────────────
 
     def set_held(self, keys) -> list[tuple[int, int]]:
-        self.held = held_keys(keys)
+        """In force now, whatever was waiting."""
+        self._queue.clear()
+        return self._enter(held_keys(keys), float('-inf'))
+
+    def queue_held(self, keys, now_s: float) -> list[tuple[int, int]]:
+        """In force once the guest has seen the states before it: now, when it
+        already has. `now_s` is host time."""
+        held = held_keys(keys)
+        if held == (self._queue[-1] if self._queue else self.held):
+            return []
+        self._queue.append(held)
+        if len(self._queue) > QUEUE_MAX:
+            return self._enter(self._queue.popleft(), now_s)
+        # With others waiting, `held` is unseen: only its ceiling lets go.
+        return self.tick(now_s)
+
+    # ── what lets the next state in ────────────────────────────────────────
+
+    @property
+    def unseen(self) -> bool:
+        """The guest has not looked at `held` for long enough: on_read counts."""
+        return self._seen_us < OBSERVE_US
+
+    def on_read(self, guest_us: float, now_s: float) -> list[tuple[int, int]]:
+        """The guest is reading its GPIO inputs, at `guest_us` on its clock."""
+        if self._last_read_us is not None:
+            gap = guest_us - self._last_read_us
+            self._seen_us += min(max(gap, 0), READ_GAP_MAX_US)
+        self._last_read_us = guest_us
+        if self.unseen:
+            return []
+        self._polled = True
+        if not self._queue:
+            return []
+        changes = self._enter(self._queue.popleft(), now_s)
+        self._last_read_us = guest_us  # this very read returns the new state
+        return changes
+
+    def due_in(self, now_s: float) -> float | None:
+        """Host seconds until tick() has a state to let in; None: none waits."""
+        if not self._queue:
+            return None
+        if not self.unseen:
+            return 0.0
+        limit = UNSEEN_MAX_POLLED_S if self._polled else UNSEEN_MAX_S
+        return max(0.0, self._since_s + limit - now_s)
+
+    def tick(self, now_s: float) -> list[tuple[int, int]]:
+        """Let the next state in if `held` was seen, or its ceiling passed."""
+        if self.due_in(now_s) != 0.0:
+            return []
+        if self.unseen:
+            self._polled = False
+        return self._enter(self._queue.popleft(), now_s)
+
+    def _enter(self, held: set[tuple[int, int]], now_s: float) -> list[tuple[int, int]]:
+        self.held = held
+        self._seen_us = 0.0
+        self._last_read_us = None
+        self._since_s = now_s
         return self._settle()
 
     def idle_levels(self) -> list[tuple[int, int]]:
