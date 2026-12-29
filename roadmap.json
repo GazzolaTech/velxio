@@ -2,7 +2,7 @@
   "nome": "GazzolaLab",
   "resumo": "Simulador de circuitos aberto, do projeto até a placa real. Fork do Velxio mantido pela GazzolaTech.",
   "aviso": "Projeto independente, sem vínculo com o Velxio nem com seu autor. As funções que o Velxio oferece em planos pagos são reescritas do zero, sem usar código fechado.",
-  "atualizado": "2026-12-28",
+  "atualizado": "2026-12-29",
   "base": "dcb86dd",
   "links": {
     "codigo": "https://github.com/GazzolaTech/velxio",
@@ -19,11 +19,11 @@
       { "nome": "Fechadura de referência", "desc": "Circuito com ESP32, teclado, display e motor, simulado no Velxio original.", "estado": "feito", "esforco": "M", "origem": "base" },
       { "nome": "Página de progresso", "desc": "Este mapa.", "estado": "feito", "esforco": "P", "origem": "base" },
       { "nome": "Nome próprio e link do código", "desc": "Trocar a marca na interface e mostrar o código em execução.", "estado": "fazer", "esforco": "M", "origem": "base" },
-      { "nome": "Automações do fork", "desc": "Desligar as que publicam imagens e avisos do projeto original.", "estado": "fazer", "esforco": "P", "origem": "base" },
+      { "nome": "Automações do fork", "desc": "Desligar as que publicam imagens e avisos do projeto original.", "estado": "feito", "esforco": "P", "origem": "base" },
       { "nome": "Emulador guardado", "desc": "Manter cópia própria do QEMU e do código dele, para não depender do site original.", "estado": "fazer", "esforco": "M", "origem": "base" }
     ]},
     { "titulo": "Fechadura completa", "resumo": "Operar o circuito por IA e simular o que acontece fora da placa.", "itens": [
-      { "nome": "Operar o circuito pelo MCP", "desc": "Apertar botões e teclas, mover chaves, ler display, LEDs e serial.", "estado": "fazer", "esforco": "M", "origem": "pago" },
+      { "nome": "Operar o circuito pelo MCP", "desc": "Apertar botões e teclas, mover chaves, ler display, LEDs e serial.", "estado": "feito", "esforco": "M", "origem": "pago" },
       { "nome": "MCP sem aba aberta", "desc": "O servidor abre o simulador sozinho e devolve imagens da tela.", "estado": "fazer", "esforco": "M", "origem": "novo" },
       { "nome": "Motor com trinco", "desc": "O trinco se move, aciona os fins de curso e pode travar, com a corrente subindo.", "estado": "fazer", "esforco": "G", "origem": "novo" },
       { "nome": "Falhas", "desc": "Queda de energia, fio solto e sensor preso.", "estado": "fazer", "esforco": "M", "origem": "novo" },
