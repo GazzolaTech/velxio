@@ -148,7 +148,7 @@ Percent-encode special characters in the password (`@` is `%40`). Keep the URL i
   "arguments": {
     "session": "vlx_...",
     "steps": [
-      { "do": "press", "component_id": "keypad1", "keys": "1234#", "hold_ms": 150, "gap_ms": 150 },
+      { "do": "press", "component_id": "keypad1", "keys": "1234#" },
       { "do": "wait", "for": { "type": "display", "component_id": "lcd1", "contains": "OPEN" }, "timeout_ms": 5000 }
     ]
   }
@@ -157,7 +157,7 @@ Percent-encode special characters in the password (`@` is `%40`). Keep the URL i
 
 | Step | Fields |
 |------|--------|
-| `press` | `component_id`, `hold_ms` (30 to 10000), and for a keypad `keys` (up to 64) and `gap_ms` |
+| `press` | `component_id`, `hold_ms` (30 to 10000; by default 150, or 250 on a board whose emulator has no clock of its own, such as the ESP32), and for a keypad `keys` (up to 64) and `gap_ms` (150 by default) |
 | `set` | `component_id`, `control`, `value` |
 | `serial` | `text` (up to 4096 characters), `board_id` |
 | `pause` | `ms` |
