@@ -1249,6 +1249,65 @@ def main() -> None:  # noqa: C901  (complexity OK for inline worker)
     # Diff-based like the SignalRouter snapshot so we only emit real changes.
     _pull_state: dict[int, int] = {}
 
+    # The words the guest's pulls are in, as they were when the pads last got
+    # them (_pulls_to_pads).
+    _pull_words_seen: list = [None]
+
+    def _pull_words() -> tuple:
+        """The raw registers _read_pin_pulls decodes, cheap to compare."""
+        iomux_ptr = lib.qemu_picsimlab_get_internals(3)
+        rtcio_ptr = lib.qemu_picsimlab_get_internals(10)
+        return (ctypes.string_at(iomux_ptr, 4 * _GPIO_COUNT) if iomux_ptr else b'',
+                # RTC_IO's pad words, 0x84 to 0xb0: all that rtc_map names.
+                ctypes.string_at(rtcio_ptr + 0x84, 0x30) if rtcio_ptr else b'')
+
+    def _pulls_to_pads() -> None:
+        """Put the pads whose pull just came on at its level, under the BQL.
+
+        From the guest's GPIO_IN read, so that the first digitalRead() after
+        pinMode(INPUT_PULLUP) reads HIGH: the tab hears of the pull from the
+        100 ms poll below and its answer takes a round trip more. The poll
+        does it too, for a guest that reads no pin (an interrupt)."""
+        words = _pull_words()
+        if words == _pull_words_seen[0] and not _pads.pulls_due():
+            return
+        _pull_words_seen[0] = words
+        _pads.mcu_pulls(_read_pin_pulls())
+
+    def _read_pin_pulls() -> dict[int, int]:
+        """GPIO number -> its internal pull now, 0=none 1=up 2=down."""
+        # RTC-capable GPIOs route their pull through the RTC_IO peripheral
+        # (RTC pad RUE/RDE bits), not IO_MUX — so a button on GPIO4/15/etc.
+        # with INPUT_PULLUP is invisible in muxgpios. Read both and let RTC win
+        # for its pads. Map: GPIO -> (rtcio word index, RUE bit, RDE bit), from
+        # the esp32 rtc_gpio_desc table (TOUCH_PADn / PDAC / XTAL_32K pads).
+        rtc_map = {
+            0: (0x98 >> 2, 27, 28), 2: (0x9c >> 2, 27, 28), 4: (0x94 >> 2, 27, 28),
+            12: (0xa8 >> 2, 27, 28), 13: (0xa4 >> 2, 27, 28), 14: (0xac >> 2, 27, 28),
+            15: (0xa0 >> 2, 27, 28), 25: (0x84 >> 2, 27, 28), 26: (0x88 >> 2, 27, 28),
+            27: (0xb0 >> 2, 27, 28), 32: (0x8c >> 2, 22, 23), 33: (0x8c >> 2, 27, 28),
+        }
+        pulls: dict[int, int] = {}
+        iomux_ptr = lib.qemu_picsimlab_get_internals(3)  # QEMU_INTERNAL_IOMUX_GPIOS
+        if iomux_ptr:
+            # The exposed array is indexed by GPIO and sized per chip:
+            # classic muxgpios[40], S3 iomux regs[49] (GPIO0..48). A
+            # fixed 40 here missed S3 GPIO40-48 pulls entirely.
+            n_gpio = _GPIO_COUNT
+            mux = (ctypes.c_uint32 * n_gpio).from_address(iomux_ptr)
+            for gpio_pin in range(n_gpio):
+                reg = int(mux[gpio_pin])
+                pulls[gpio_pin] = 1 if (reg >> 8) & 1 else (2 if (reg >> 7) & 1 else 0)
+        rtcio_ptr = lib.qemu_picsimlab_get_internals(10)  # QEMU_INTERNAL_RTCIO
+        if rtcio_ptr:
+            rtc = (ctypes.c_uint32 * 256).from_address(rtcio_ptr)
+            for gpio_pin, (idx, ub, db) in rtc_map.items():
+                reg = int(rtc[idx])
+                rtc_pull = 1 if (reg >> ub) & 1 else (2 if (reg >> db) & 1 else 0)
+                if rtc_pull:
+                    pulls[gpio_pin] = rtc_pull  # RTC pad pull is authoritative
+        return pulls
+
     def _refresh_pin_pulls() -> None:
         """Scan IO_MUX FUN_WPU/FUN_WPD bits and emit `gpio_pull` on change.
 
@@ -1263,38 +1322,11 @@ def main() -> None:  # noqa: C901  (complexity OK for inline worker)
         100 ms from the LEDC poll thread (off the QEMU iothread, so the
         _emit here can't stall the guest the way _on_gpio_matrix would).
         """
-        # RTC-capable GPIOs route their pull through the RTC_IO peripheral
-        # (RTC pad RUE/RDE bits), not IO_MUX — so a button on GPIO4/15/etc.
-        # with INPUT_PULLUP is invisible in muxgpios. Read both and let RTC win
-        # for its pads. Map: GPIO -> (rtcio word index, RUE bit, RDE bit), from
-        # the esp32 rtc_gpio_desc table (TOUCH_PADn / PDAC / XTAL_32K pads).
-        rtc_map = {
-            0: (0x98 >> 2, 27, 28), 2: (0x9c >> 2, 27, 28), 4: (0x94 >> 2, 27, 28),
-            12: (0xa8 >> 2, 27, 28), 13: (0xa4 >> 2, 27, 28), 14: (0xac >> 2, 27, 28),
-            15: (0xa0 >> 2, 27, 28), 25: (0x84 >> 2, 27, 28), 26: (0x88 >> 2, 27, 28),
-            27: (0xb0 >> 2, 27, 28), 32: (0x8c >> 2, 22, 23), 33: (0x8c >> 2, 27, 28),
-        }
         try:
-            pulls: dict[int, int] = {}
-            iomux_ptr = lib.qemu_picsimlab_get_internals(3)  # QEMU_INTERNAL_IOMUX_GPIOS
-            if iomux_ptr:
-                # The exposed array is indexed by GPIO and sized per chip:
-                # classic muxgpios[40], S3 iomux regs[49] (GPIO0..48). A
-                # fixed 40 here missed S3 GPIO40-48 pulls entirely.
-                n_gpio = _GPIO_COUNT
-                mux = (ctypes.c_uint32 * n_gpio).from_address(iomux_ptr)
-                for gpio_pin in range(n_gpio):
-                    reg = int(mux[gpio_pin])
-                    pulls[gpio_pin] = 1 if (reg >> 8) & 1 else (2 if (reg >> 7) & 1 else 0)
-            rtcio_ptr = lib.qemu_picsimlab_get_internals(10)  # QEMU_INTERNAL_RTCIO
-            if rtcio_ptr:
-                rtc = (ctypes.c_uint32 * 256).from_address(rtcio_ptr)
-                for gpio_pin, (idx, ub, db) in rtc_map.items():
-                    reg = int(rtc[idx])
-                    rtc_pull = 1 if (reg >> ub) & 1 else (2 if (reg >> db) & 1 else 0)
-                    if rtc_pull:
-                        pulls[gpio_pin] = rtc_pull  # RTC pad pull is authoritative
-            for gpio_pin, pull in pulls.items():
+            # Before the tab is told, so that its answer finds the pull known.
+            if _lock_iothread and (_pull_words() != _pull_words_seen[0] or _pads.pulls_due()):
+                _keypad_locked(_pulls_to_pads)
+            for gpio_pin, pull in _read_pin_pulls().items():
                 if _pull_state.get(gpio_pin, 0) != pull:
                     _pull_state[gpio_pin] = pull
                     _emit({'type': 'gpio_pull', 'pin': gpio_pin, 'pull': pull})
@@ -1962,6 +1994,9 @@ def main() -> None:  # noqa: C901  (complexity OK for inline worker)
                 # step() returns True when done; list-comp removes finished handlers.
                 if _sync_handlers:
                     _sync_handlers[:] = [h for h in _sync_handlers if not h.step()]
+                else:
+                    # Not inside a sensor's frame: those reads are counted.
+                    _pulls_to_pads()
                 # A look every 5 ms is enough; the reads between cost this test.
                 _now_s = time.monotonic()
                 if _now_s - _read_pace.last_s >= 0.005:

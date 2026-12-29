@@ -528,6 +528,10 @@ export class Esp32Bridge {
       });
       // What went before the start reached no guest.
       this.sentWaveforms.clear();
+      // Nor did the levels of the circuit. The worker puts a pad at its pull
+      // as the sketch turns that on, unless it knows better: a button held
+      // down from before the start is to read LOW in setup().
+      for (const [pin, level] of this.onStrapsRequest?.() ?? []) this.sendPinEvent(pin, level);
     };
 
     socket.onmessage = (event: MessageEvent) => {
@@ -1059,6 +1063,9 @@ export class Esp32Bridge {
    */
   onBusMapRequest: (() => { i2c?: unknown[]; uart?: unknown[]; pulls?: unknown[] } | null) | null =
     null;
+
+  /** The pads the circuit holds whatever their pull, asked as the socket opens (pullSeeds). */
+  onStrapsRequest: (() => Iterable<[number, boolean]>) | null = null;
 
   /** The last map, replayed after a reconnect: the worker starts empty. */
   private _busMap: unknown[] = [];

@@ -16,6 +16,8 @@ the worker's registered callbacks the way the C side does:
   I2C            picsimlab_i2c_event(bus, addr, op | data << 8) -> ack / data
   GPIO matrix    qemu_picsimlab_get_internals(2) -> the pads' OUT_SEL words
   LEDC duty      qemu_picsimlab_get_internals(6) -> 16 float percentages
+  internal pulls qemu_picsimlab_get_internals(3) -> the pads' IO_MUX words, and
+                 (10) -> the RTC_IO registers, which have those of the RTC pads
 
 The test sends one JSON op per line on a control pipe (BB_CTL_IN) and reads
 one JSON reply per op (BB_CTL_OUT). Symbols the real library may lack
@@ -71,6 +73,10 @@ class FakeLibQemu:
         # floats (QEMU_INTERNAL index 6). None until a test sets one (op
         # 'ledc'): until then the worker's LEDC poll reads a null pointer.
         self._ledc_duty = None
+        # The IO_MUX words by GPIO (index 3) and the RTC_IO registers (index
+        # 10). None until a test writes one (op 'iomux', op 'rtcio').
+        self._iomux = None
+        self._rtcio = None
         self.qemu_picsimlab_get_internals = _Fn(self._internals)
         self.qemu_picsimlab_set_pin = _Fn(lambda slot, v: self._record('set_pin', slot, v))
         self.qemu_picsimlab_set_apin = _Fn(lambda ch, v: self._record('set_apin', ch, v))
@@ -121,6 +127,10 @@ class FakeLibQemu:
             return ctypes.addressof(self._out_sel)
         if idx == 6 and self._ledc_duty is not None:
             return ctypes.addressof(self._ledc_duty)
+        if idx == 3 and self._iomux is not None:
+            return ctypes.addressof(self._iomux)
+        if idx == 10 and self._rtcio is not None:
+            return ctypes.addressof(self._rtcio)
         return 0
 
     # ── the guest ───────────────────────────────────────────────────────────
@@ -198,6 +208,19 @@ class FakeLibQemu:
             if self._ledc_duty is None:
                 self._ledc_duty = (ctypes.c_float * 16)()
             self._ledc_duty[int(op['channel'])] = float(op['duty'])
+            return {}
+        if kind == 'iomux':
+            # The guest writes a pad's IO_MUX register: FUN_WPU is bit 8,
+            # FUN_WPD bit 7. No callback tells the worker.
+            if self._iomux is None:
+                self._iomux = (ctypes.c_uint32 * 64)()
+            self._iomux[int(op['gpio'])] = int(op['value'])
+            return {}
+        if kind == 'rtcio':
+            # The same for a register of RTC_IO, by its offset in bytes.
+            if self._rtcio is None:
+                self._rtcio = (ctypes.c_uint32 * 256)()
+            self._rtcio[int(op['reg']) >> 2] = int(op['value'])
             return {}
         if kind == 'clock':
             # QEMU_CLOCK_VIRTUAL reaches `ns`, as -icount or the host's time

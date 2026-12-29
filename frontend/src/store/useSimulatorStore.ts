@@ -21,7 +21,7 @@ import { SignalRouter } from '../simulation/SignalRouter';
 import { requestElectricalResolve } from '../simulation/spice/electricalResolveHook';
 import { boardPinGroupFor } from '../simulation/spice/boardPinGroups';
 import { applyPinDac } from '../simulation/pinDac';
-import { seedPull } from '../simulation/pullSeeds';
+import { seedPull, strapsOf } from '../simulation/pullSeeds';
 import { fromSolve } from '../simulation/solvedLevels';
 import type { BridgeDesk, ReadBackDesk, ReadBackSeat } from '../simulation/readBack/seat';
 import { ledcSignalForChannel } from '../simulation/esp32-signals';
@@ -137,6 +137,7 @@ import { SINGLE_WIRE_SENSOR_MODELS } from '../simulation/sensorModels';
 import type { LineSupport } from '../simulation/line/LineHost';
 import { traceBoardGpio } from '../simulation/PinTrace';
 import { isChipPart } from '../simulation/customChips/chipBackedParts';
+import { boardPinHeld } from '../simulation/customChips/busNets';
 import {
   attachSpiDevice,
   busRegistry,
@@ -399,6 +400,9 @@ export class Esp32BridgeShim {
       uart: this.uartLane.poll(this.sensorOwners.values()).uart,
       pulls: this.pullLane.poll().pulls,
     });
+    // A pad that a chip of this tab drives is not at the solve's level.
+    bridge.onStrapsRequest = () =>
+      [...strapsOf(this)].filter(([pin]) => !boardPinHeld(pm, pin)?.driven);
   }
 
   setPinState(pin: number, state: boolean): void {

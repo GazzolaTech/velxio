@@ -362,8 +362,14 @@ wrote. The worker has a pad model for the pads a module pull is on
 - what reads pads in the worker hears the resolved level: a chip's
   `vx_pin_read` and its `vx_pin_watch` callbacks, and a GPIO chip select;
 - a pad with no module pull is not the model's: it keeps the old behaviour,
-  the last level written, and the MCU's own internal pull is not modelled
-  there (the ABI parity row `board_pin:DIR:worker` still says so).
+  the last level written, but for the moment the MCU's own pull comes on. On
+  the ESP32 worker the pad is then put at that pull's level inside the guest's
+  next `GPIO_IN` read, unless something strong has it, and the tab corrects it
+  as before: it hears of the pull only from a 100 ms poll. The levels of the
+  pads the circuit holds firmly go to the worker right after `start_esp32`, so
+  a button held down from before the start reads LOW all along. Chips in the
+  worker do not hear of that pull (the ABI parity row `board_pin:DIR:worker`
+  still says so).
 
 A custom chip the worker hosts puts its `chip.json` `"pulls"` on the tab's net
 from `CustomChipPart` (no `ChipInstance` in the tab does it on that path), so
