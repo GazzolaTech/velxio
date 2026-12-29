@@ -23,15 +23,32 @@ KEYPAD = {'sensor_type': 'matrix-keypad', 'pin': ROW,
           'rows': [ROW, 12, 14, 27], 'cols': [COL, 25, 33, 32], 'pressed': []}
 
 
+# The worker, with a ceiling no host is slow enough to reach.
+NO_CEILING = """
+import app.services.matrix_keypad as matrix_keypad
+matrix_keypad.UNSEEN_STEPS = 10 ** 9
+from app.services.esp32_worker import main
+"""
+
+
 @pytest.fixture
-def guest(worker, monkeypatch):  # noqa: F811
+def start(worker, monkeypatch):  # noqa: F811
     """A guest that drives column 0 low and has polled the released keypad."""
     monkeypatch.setenv('BB_FAKE_GUEST_CLOCK', '1')
     monkeypatch.setenv('BB_FAKE_BQL', '1')
-    w = worker(sensors=[KEYPAD])
-    drive(w, COL, 0)
-    look(w, 0)
-    return w
+
+    def make(**kw):
+        w = worker(sensors=[KEYPAD], **kw)
+        drive(w, COL, 0)
+        look(w, 0)
+        return w
+
+    return make
+
+
+@pytest.fixture
+def guest(start):
+    return start()
 
 
 def look(w, from_ms: int) -> None:
@@ -46,7 +63,10 @@ def hold(w, *keys) -> None:
     w.sync()
 
 
-def test_a_release_waits_for_the_guest_to_see_the_press(guest):
+def test_a_release_waits_for_the_guest_to_see_the_press(start, tmp_path):
+    script = tmp_path / 'worker_no_ceiling.py'
+    script.write_text(NO_CEILING)
+    guest = start(script=script)
     hold(guest, (0, 0))
     assert set_pins(guest, ROW)[-1] == 0, 'the press is in at once'
     hold(guest)

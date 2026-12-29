@@ -1420,6 +1420,8 @@ def main() -> None:  # noqa: C901  (complexity OK for inline worker)
 
         def _step() -> None:
             _keypads_ticking.discard(kp)
+            if _stopped.is_set():
+                return  # the stop came while this waited for the BQL
             now_s = time.monotonic()
             if kp.due_in(now_s) is None:
                 return  # the guest's reads let them all in, or it was removed
@@ -1431,6 +1433,8 @@ def main() -> None:  # noqa: C901  (complexity OK for inline worker)
     def _keypads_on_read() -> None:
         # Inside the guest's GPIO_IN read, like the sync handlers: the levels
         # set here are the ones that read returns.
+        if not any(kp.scanning for kp in _keypads_unseen):
+            return
         guest_us, now_s = _guest_now_us(), time.monotonic()
         for kp in tuple(_keypads_unseen):
             _keypad_apply(kp.on_read(guest_us, now_s))
@@ -1455,7 +1459,6 @@ def main() -> None:  # noqa: C901  (complexity OK for inline worker)
         _keypad_apply(kp.idle_levels())
         _keypad_apply(kp.set_held(sensor_data.get('pressed')))
         _keypad_follow(kp)
-        _log(f'matrix-keypad installed rows={kp.rows} cols={kp.cols} (anchor gpio={gpio})')
 
     def _keypad_uninstall(sensor_data: dict) -> None:
         kp = sensor_data.get('keypad')
@@ -3321,6 +3324,8 @@ def main() -> None:  # noqa: C901  (complexity OK for inline worker)
                 # No BQL here: the QEMU thread holds it until _sensors_ready,
                 # and runs no guest code before that.
                 _keypad_install(gpio, sensor_data)
+                _kp = sensor_data['keypad']
+                _log(f'matrix-keypad installed rows={_kp.rows} cols={_kp.cols}')
             # For I2C sensors, also create the slave state machine immediately
             # so _on_i2c_event can find it when the firmware's Wire.begin() runs.
             elif sensor_type == 'mpu6050':
@@ -3721,6 +3726,8 @@ def main() -> None:  # noqa: C901  (complexity OK for inline worker)
                 _sensors[gpio] = sensor_data
             if sensor_type == 'matrix-keypad':
                 _keypad_locked(_keypad_install, gpio, sensor_data)
+                _kp = sensor_data['keypad']
+                _log(f'matrix-keypad installed rows={_kp.rows} cols={_kp.cols}')
             _log(f'Sensor {sensor_type} attached on GPIO {gpio}')
 
         elif c == 'sensor_update':

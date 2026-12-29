@@ -39,9 +39,10 @@ Held states can go through a queue (queue_held). A loaded host pauses the
 guest, or delivers two canvas events back to back, and a press or a release
 then lasts less in the guest than its debounce needs: the key is never seen.
 So a state gives way to the next one only once the guest has LOOKED at it for
-OBSERVE_US, counted between its GPIO reads with each interval capped, so that
-a pause does not count. A guest that does not read its pins (a sketch on
-interrupts, a deep sleep) is given a ceiling in host time instead.
+OBSERVE_US, counted between the GPIO reads it makes while it scans, with each
+interval capped, so that a pause does not count. A guest that does not read its
+pins (a sketch on interrupts, a deep sleep) is given a ceiling in host time
+instead.
 
 Pure: no QEMU, no threads, no clock of its own. The worker applies the
 (gpio, level) pairs the methods return, and serialises the calls.
@@ -51,15 +52,23 @@ from __future__ import annotations
 from collections import deque
 from typing import Callable, Iterable
 
-# Guest time a state must have been looked at: a 30 ms debounce sampled every
-# 10 ms, twice over.
+# Guest time a state must have been looked at, and the most one interval
+# between two looks counts for. Their ratio asks for three looks: one pause is
+# never enough. By the period of the scan, a state lasts 80 ms at 10 ms (eight
+# intervals; five with a pause among them, and the scans after the pause still
+# span a 30 ms debounce), 100 ms at 50 ms and 200 ms at 100 ms (two intervals): a key and
+# its release take no longer than the default 400 ms from one key to the next.
 OBSERVE_US = 80_000
-# The most one interval between two reads counts for: twice a 10 ms scan.
-READ_GAP_MAX_US = 20_000
-# Host time after which a state gives way unseen. Long for a guest known to
-# poll (it is paused, wait for it); short for one that does not, below the
+READ_GAP_MAX_US = 40_000
+# Reads closer than this are one look: the wires of a single scan.
+READ_GAP_MIN_US = 5_000
+# When a state gives way unseen. A guest known to poll is paused, so wait for
+# it: this many steps of the caller's timer. Steps and not elapsed time, or a
+# freeze of this whole process would use the wait up with the guest frozen too.
+STEP_S = 0.05
+UNSEEN_STEPS = 10
+# One that does not poll gets host time since the state came in, below the
 # default gap between two keys (150 ms) so that it is never made to lag.
-UNSEEN_MAX_POLLED_S = 0.5
 UNSEEN_MAX_S = 0.1
 # States that may wait. One more pushes the oldest in, unseen: none is dropped,
 # and a sketch slower than the keys lags by this many states at most.
@@ -109,7 +118,12 @@ class MatrixKeypad:
         self._seen_us = 0.0
         self._last_read_us: float | None = None
         self._since_s = float('-inf')  # host time `held` came into force
+        self._steps = 0                # timer steps spent waiting on it
         self._polled = False           # the guest was last known to poll
+        # A key can show on some input: a wire is driven to the level another
+        # does not idle at. A read at any other time sees no key, held or not
+        # (it is some button's, or the scan has its lines parked).
+        self.scanning = False
 
     # ── firmware events ────────────────────────────────────────────────────
 
@@ -152,8 +166,7 @@ class MatrixKeypad:
         self._queue.append(held)
         if len(self._queue) > QUEUE_MAX:
             return self._enter(self._queue.popleft(), now_s)
-        # With others waiting, `held` is unseen: only its ceiling lets go.
-        return self.tick(now_s)
+        return self._advance(now_s)
 
     # ── what lets the next state in ────────────────────────────────────────
 
@@ -164,13 +177,20 @@ class MatrixKeypad:
 
     def on_read(self, guest_us: float, now_s: float) -> list[tuple[int, int]]:
         """The guest is reading its GPIO inputs, at `guest_us` on its clock."""
+        if not self.scanning:
+            return []
         if self._last_read_us is not None:
             gap = guest_us - self._last_read_us
+            if 0 <= gap < READ_GAP_MIN_US:
+                return []
             self._seen_us += min(max(gap, 0), READ_GAP_MAX_US)
         self._last_read_us = guest_us
         if self.unseen:
             return []
-        self._polled = True
+        if not self.held:
+            # Scanning with no key down: it polls. One that scans only while a
+            # key is down was woken by it, and sleeps through the release.
+            self._polled = True
         if not self._queue:
             return []
         changes = self._enter(self._queue.popleft(), now_s)
@@ -178,19 +198,26 @@ class MatrixKeypad:
         return changes
 
     def due_in(self, now_s: float) -> float | None:
-        """Host seconds until tick() has a state to let in; None: none waits."""
+        """Host seconds until the next tick() is due; None: no state waits."""
         if not self._queue:
             return None
-        if not self.unseen:
-            return 0.0
-        limit = UNSEEN_MAX_POLLED_S if self._polled else UNSEEN_MAX_S
-        return max(0.0, self._since_s + limit - now_s)
+        if self._polled:
+            return STEP_S
+        return max(0.0, self._since_s + UNSEEN_MAX_S - now_s)
 
     def tick(self, now_s: float) -> list[tuple[int, int]]:
-        """Let the next state in if `held` was seen, or its ceiling passed."""
-        if self.due_in(now_s) != 0.0:
+        """One step of the timer due_in() asked for."""
+        self._steps += 1
+        return self._advance(now_s)
+
+    def _advance(self, now_s: float) -> list[tuple[int, int]]:
+        """Let the next state in if `held` was seen, or was given its wait."""
+        if not self._queue:
             return []
         if self.unseen:
+            if (self._steps < UNSEEN_STEPS if self._polled
+                    else now_s - self._since_s < UNSEEN_MAX_S):
+                return []
             self._polled = False
         return self._enter(self._queue.popleft(), now_s)
 
@@ -199,6 +226,7 @@ class MatrixKeypad:
         self._seen_us = 0.0
         self._last_read_us = None
         self._since_s = now_s
+        self._steps = 0
         return self._settle()
 
     def idle_levels(self) -> list[tuple[int, int]]:
@@ -254,6 +282,9 @@ class MatrixKeypad:
         return 0 if self._pull_of(gpio) == 2 else 1
 
     def _settle(self) -> list[tuple[int, int]]:
+        driven = {self.drive_of(p) for p in self.wires}
+        self.scanning = any(self.drive_of(p) is None and 1 - self._idle(p) in driven
+                            for p in self.wires)
         changes = []
         for p, target in self.solve().items():
             if target is None:

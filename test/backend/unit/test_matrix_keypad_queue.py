@@ -14,8 +14,10 @@ test_matrix_keypad_worker.py.
 """
 from __future__ import annotations
 
+import pytest
+
 from app.services.matrix_keypad import (
-    OBSERVE_US, QUEUE_MAX, UNSEEN_MAX_POLLED_S, UNSEEN_MAX_S, MatrixKeypad,
+    OBSERVE_US, QUEUE_MAX, STEP_S, UNSEEN_MAX_S, UNSEEN_STEPS, MatrixKeypad,
 )
 
 ROWS = [13, 12, 14, 27]
@@ -55,38 +57,57 @@ class Firmware:
                 self._stable = raw
 
 
-def run(events, pauses, until_ms: int, queued: bool = True) -> Firmware:
+def run(events, pauses, until_ms: int, queued: bool = True, frozen=(0, 0),
+        scan_ms: int = 10) -> Firmware:
     """Play canvas events [(ms, keys)] against a guest that does not run
-    during `pauses` [(from_ms, to_ms)]."""
+    during `pauses` [(from_ms, to_ms)]. While `frozen` the worker does not run
+    either: its events and its timer wait, and go before the guest on waking."""
     kp = MatrixKeypad(ROWS, COLS)
     fw = Firmware(kp)
     pending = list(events)
     next_scan = 0
+    timer = None
     for ms in range(until_ms):
+        if frozen[0] <= ms < frozen[1]:
+            continue
         while pending and pending[0][0] <= ms:
             keys = pending.pop(0)[1]
             fw.apply(kp.queue_held(keys, ms / 1000) if queued else kp.set_held(keys))
-        fw.apply(kp.tick(ms / 1000))
+        if timer is not None and ms >= timer:
+            timer = None
+            if kp.due_in(ms / 1000) is not None:
+                fw.apply(kp.tick(ms / 1000))
+        due = kp.due_in(ms / 1000)
+        if timer is None and due is not None:
+            timer = ms + max(1, round(due * 1000))
         if ms >= next_scan and not any(a <= ms < b for a, b in pauses):
             fw.scan(ms)
-            next_scan = ms + 10
+            next_scan = ms + scan_ms
     return fw
 
 
-def taps(keys):
-    """250 ms down, 150 ms up, from 200 ms on."""
+def taps(keys, start: int = 200):
+    """250 ms down, 150 ms up, from `start` ms on."""
     out = []
     for i, key in enumerate(keys):
-        out += [(200 + 400 * i, [key]), (450 + 400 * i, [])]
+        out += [(start + 400 * i, [key]), (start + 250 + 400 * i, [])]
     return out
 
 
 def polled(now_s: float = 10.0) -> MatrixKeypad:
     """A keypad whose released state a polling guest has seen."""
-    kp = MatrixKeypad(ROWS, COLS)
-    kp.idle_levels()
+    kp = scanned()
     look(kp, now_s)
     assert not kp.unseen
+    return kp
+
+
+def scanned() -> MatrixKeypad:
+    """A keypad with column 0 driven low, nothing read yet."""
+    kp = MatrixKeypad(ROWS, COLS)
+    kp.idle_levels()
+    kp.on_latch(COLS[0], 0)
+    kp.on_enable(COLS[0], 1)
     return kp
 
 
@@ -117,6 +138,24 @@ def test_a_whole_tap_during_a_pause_is_still_seen():
     assert fw.kp.held == set()
 
 
+@pytest.mark.parametrize('next_key_ms', [460, 600])
+def test_a_freeze_of_the_whole_worker_does_not_use_up_the_wait(next_key_ms):
+    """The release is in at 450, unseen, and everything stops until 1061. The
+    next key was waiting already (460: the timer wakes late), or arrives on
+    waking (600)."""
+    events = [(200, [A]), (450, []), (next_key_ms, [B]), (850, [])]
+    fw = run(events, [(440, 1061)], 1600, frozen=(461, 1061))
+    assert fw.typed == [{A}, {B}]
+
+
+@pytest.mark.parametrize('scan_ms', [10, 50, 100])
+def test_a_slow_loop_keeps_up_with_the_keys(scan_ms):
+    events = taps([A, B, C] * 4, start=400)
+    fw = run(events, [], events[-1][0] + 100, scan_ms=scan_ms)
+    assert fw.typed == [{A}, {B}, {C}] * 4
+    assert fw.kp.held == set()
+
+
 # ── no cost when the guest keeps up ──────────────────────────────────────────
 
 def test_a_state_already_seen_gives_way_at_once():
@@ -135,7 +174,31 @@ def test_a_pause_does_not_count_as_looking():
     kp.queue_held([], 10.0)
     kp.on_read(0, 10.0)
     kp.on_read(400_000, 10.4)
+    kp.on_read(410_000, 10.4)
     assert kp.held == {A}
+
+
+def test_only_the_reads_of_a_scan_count():
+    """A loop on a button, between two scans, does not look at the matrix."""
+    kp = polled()
+    kp.queue_held([A], 10.0)
+    kp.queue_held([], 10.0)
+    kp.on_latch(COLS[0], 1)
+    look(kp, 10.0)
+    assert kp.held == {A}
+    kp.on_latch(COLS[0], 0)
+    look(kp, 10.0)
+    assert kp.held == set()
+
+
+def test_a_pull_down_matrix_is_scanned_high():
+    kp = MatrixKeypad(ROWS, COLS, pull_of=lambda g: 2 if g in ROWS else 1)
+    kp.idle_levels()
+    for c in COLS:
+        kp.on_enable(c, 1)
+    assert not kp.scanning
+    kp.on_latch(COLS[0], 1)
+    assert kp.scanning
 
 
 # ── a guest that does not read ───────────────────────────────────────────────
@@ -143,14 +206,17 @@ def test_a_pause_does_not_count_as_looking():
 def test_the_ceiling_lets_the_next_state_in_unseen():
     kp = polled()
     kp.queue_held([A], 10.0)
-    kp.queue_held([], 10.1)
-    kp.tick(10.0 + UNSEEN_MAX_POLLED_S - 0.01)
+    kp.queue_held([], 10.0)
+    assert kp.due_in(10.0) == STEP_S
+    for _ in range(UNSEEN_STEPS - 1):
+        kp.tick(10.5)
     assert kp.held == {A}
-    kp.tick(10.0 + UNSEEN_MAX_POLLED_S + 0.01)
+    kp.tick(10.5)
     assert kp.held == set()
     # It no longer polls: from here the short ceiling holds.
-    kp.queue_held([B], 10.52)
-    assert 0 < kp.due_in(10.52) <= UNSEEN_MAX_S
+    kp.queue_held([B], 10.51)
+    assert kp.held == set()
+    assert 0 < kp.due_in(10.51) <= UNSEEN_MAX_S
 
 
 def test_a_sketch_on_interrupts_gets_every_state_when_it_happens():
@@ -159,6 +225,17 @@ def test_a_sketch_on_interrupts_gets_every_state_when_it_happens():
     for ms, keys in taps([A, B, C]):
         kp.queue_held(keys, ms / 1000)
         assert kp.held == set(keys)
+
+
+def test_a_sketch_that_scans_only_while_a_key_is_down_does_not_poll():
+    """The press wakes it, it reads the key and sleeps through the release:
+    the next key does not wait for it."""
+    kp = scanned()
+    kp.queue_held([A], 1.0)
+    look(kp, 1.0)
+    kp.queue_held([], 1.25)
+    kp.queue_held([B], 1.4)
+    assert kp.held == {B}
 
 
 # ── what waits ───────────────────────────────────────────────────────────────
