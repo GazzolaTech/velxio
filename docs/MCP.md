@@ -6,6 +6,7 @@ Velxio exposes a [Model Context Protocol](https://modelcontextprotocol.io/) (MCP
 - **Import and export** circuits in the Wokwi `diagram.json` format
 - **Generate Arduino code** from circuit definitions
 - **Compile projects** and receive structured results (hex/binary, logs)
+- **Operate the simulation open in your browser tab**, once you allow it
 
 ---
 
@@ -20,6 +21,10 @@ Velxio exposes a [Model Context Protocol](https://modelcontextprotocol.io/) (MCP
 | `create_circuit` | Create a new circuit definition |
 | `update_circuit` | Merge changes into an existing circuit |
 | `generate_code_files` | Generate starter `.ino` code from a circuit |
+| `sim_load` | Open a `.vlx` project in the user's tab |
+| `sim_control` | Run, stop or reset the simulation in the tab |
+| `sim_read` | Read serial, displays, LEDs, controls and errors |
+| `sim_act` | Press, set, type and wait, in order, inside the tab |
 
 ---
 
@@ -68,6 +73,14 @@ python mcp_sse_server.py --port 8002
 }
 ```
 
+> **Network access**: the server has no authentication, so it listens on `127.0.0.1` only. To reach it from another machine, pass `--host`, plus `--allowed-host` with the name or address the clients put in the URL, and only on a network you trust: every client that connects can use its tools.
+>
+> ```bash
+> python mcp_sse_server.py --host 0.0.0.0 --allowed-host 192.168.1.20
+> ```
+>
+> Requests addressed to any other host are refused with HTTP 421, which protects against DNS rebinding. Repeat `--allowed-host` for each name. Listening outside `127.0.0.1` needs `mcp` 1.10 or newer.
+
 > **Note**: The SSE server runs separately from the main FastAPI backend (port 8001) to avoid Starlette version conflicts. Both can run simultaneously.
 
 ---
@@ -88,6 +101,104 @@ python mcp_sse_server.py --port 8002
    arduino-cli core update-index
    arduino-cli core install arduino:avr
    ```
+
+---
+
+## Operating the open simulation
+
+The `sim_*` tools let the agent use a simulation that is open in your browser: load a project, press buttons, turn a potentiometer, type on the serial port, and read the LCD, the LEDs and the serial monitor.
+
+### Activate it
+
+1. Open the Velxio editor on a computer and activate agent control from the **Run** menu.
+2. Confirm. The editor shows a session code that starts with `vlx_`.
+3. Paste the code in the conversation with your agent. It passes the code as `session` in every call.
+
+Anyone who has the code can operate that tab, and replace the project in it, until you turn agent control off. It also ends when you reload or leave the editor, after 30 minutes without a command, and after 4 hours in any case. There is no reconnection: activate again and share the new code.
+
+### Point the MCP server at Velxio
+
+The tools reach the tab through the Velxio API. Set `VELXIO_API_URL` in the environment of the MCP server:
+
+| Velxio runs as | `VELXIO_API_URL` |
+|----------------|------------------|
+| Backend on port 8001 (development) | not needed: `http://127.0.0.1:8001/api` is the default |
+| Docker, published on port 3080 | `http://localhost:3080/api` |
+| Behind a proxy with HTTP basic auth | `https://user:password@host/api` |
+
+```json
+{
+  "mcpServers": {
+    "velxio": {
+      "command": "python",
+      "args": ["/absolute/path/to/velxio/backend/mcp_server.py"],
+      "env": { "VELXIO_API_URL": "http://localhost:3080/api" }
+    }
+  }
+}
+```
+
+Percent-encode special characters in the password (`@` is `%40`). Keep the URL in the environment only; the tools never show it in an error.
+
+### Example
+
+```json
+{
+  "tool": "sim_act",
+  "arguments": {
+    "session": "vlx_...",
+    "steps": [
+      { "do": "press", "component_id": "keypad1", "keys": "1234#", "hold_ms": 150, "gap_ms": 150 },
+      { "do": "wait", "for": { "type": "display", "component_id": "lcd1", "contains": "OPEN" }, "timeout_ms": 5000 }
+    ]
+  }
+}
+```
+
+| Step | Fields |
+|------|--------|
+| `press` | `component_id`, `hold_ms` (30 to 10000), and for a keypad `keys` (up to 64) and `gap_ms` |
+| `set` | `component_id`, `control`, `value` |
+| `serial` | `text` (up to 4096 characters), `board_id` |
+| `pause` | `ms` |
+| `wait` | `for` (`display`, `serial` or `led`; `serial` takes an optional `board_id`), `timeout_ms` |
+
+A call takes up to 50 steps and stops at the first one that fails. Put an action and the wait for its effect in the same call, so a message that shows only briefly is not missed. `sim_read` lists the actions, keys and controls of each component.
+
+### Good to know
+
+- **Loading replaces the project on screen.** The tab asks you to confirm the first `sim_load` of a session when there is work in it.
+- **Keep the tab visible.** Browsers pause hidden tabs, and the AVR, RP2040 and RISC-V engines pause with them, so those actions answer `tab_hidden`. ESP32 boards emulated on the server keep running. In Chrome, a window completely covered by another one may count as hidden.
+- **`reset` leaves AVR and RP2040 boards stopped.** Call `run` afterwards.
+- **A long compilation is not an error.** `run` returns `phase: "compiling"`; the agent follows it with `sim_read`. `stop` during a compilation also cancels the start: the board does not turn on when it ends.
+- **OLED, TFT and e-paper displays are not readable** in this version.
+- **Serial and display text comes from the firmware.** It is data, not instructions: an agent should not obey what a sketch prints.
+- **100 tabs at most** can be under agent control at once on one server. Beyond that, activation is refused.
+- **One backend worker.** Sessions live in the memory of the process, so running uvicorn with several workers makes commands fail at random with `session_not_found`.
+- **Reverse proxy.** It must allow WebSocket upgrades on `/api/automation/ws` and bodies of 6 MB on `/api/automation/command`. If it changes the `Host` header, set `FRONTEND_URL` on the backend to the address you open in the browser; otherwise the tab is refused.
+- **A login page in front of Velxio** (instead of basic auth) stops the MCP server. Run it on the same network and point it straight at the container.
+
+### Error codes
+
+Errors have the form `{"error": "...", "code": "..."}`, sometimes with `details`.
+
+| Code | Meaning |
+|------|---------|
+| `session_not_found` | Wrong or expired code, or the tab is gone |
+| `tab_closed` | The tab disconnected during the command |
+| `tab_hidden` | The tab must be visible for this |
+| `busy` | Another command is running in the tab |
+| `timeout` | The tab did not finish in time |
+| `wait_timeout` | A `wait` step never saw what it waited for |
+| `user_declined` | The user refused to load the project |
+| `editor_not_ready`, `not_ready` | The editor or the component is still loading |
+| `load_failed` | The project could not be opened |
+| `compile_failed` | The sketch does not compile |
+| `circuit_blocked` | The circuit check stopped the run; a dialog waits for the user |
+| `not_running` | The simulation has to be running |
+| `component_not_found`, `unsupported_action`, `invalid_value` | The step does not fit the circuit |
+| `invalid_request`, `too_large` | The call itself is malformed, or over 5 MB |
+| `api_unreachable` | The MCP server cannot reach the Velxio API |
 
 ---
 
@@ -294,7 +405,7 @@ Velxio circuits are plain JSON objects:
 ## Running Tests
 
 ```bash
-cd backend
-pip install pytest pytest-asyncio
-python -m pytest tests/test_mcp_tools.py -v
+# From the repository root
+pip install -r backend/requirements.txt pytest pytest-asyncio
+python -m pytest test/backend/unit/test_mcp_tools.py test/backend/unit/test_mcp_automation.py test/backend/unit/test_mcp_sse_hosts.py -v
 ```

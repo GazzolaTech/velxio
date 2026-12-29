@@ -1,0 +1,124 @@
+/* The bar between the header and the editor while an AI agent may operate the
+   simulation (AgentControl.tsx). A row of the page, not an overlay: it pushes
+   the panels down and covers nothing. */
+
+.agent-bar {
+  display: flex;
+  align-items: center;
+  gap: var(--space-5);
+  flex-shrink: 0;
+  min-height: 44px;
+  padding: var(--space-2) var(--space-6);
+  background: var(--wb-3);
+  border-bottom: 1px solid var(--wb-6);
+  color: var(--wb-13);
+  font-size: 13px;
+  line-height: 18px;
+}
+
+.agent-bar--request {
+  background: var(--color-feedback-warning-soft);
+  border-bottom-color: var(--color-feedback-warning-border);
+}
+
+.agent-bar__signal {
+  display: grid;
+  place-items: center;
+  width: 14px;
+  height: 14px;
+  flex-shrink: 0;
+}
+
+.agent-bar__spinner {
+  color: var(--color-action-primary);
+  animation: agent-bar-spin 1s linear infinite;
+}
+
+@keyframes agent-bar-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.agent-bar__alert {
+  flex-shrink: 0;
+  color: var(--color-feedback-warning);
+}
+
+.agent-bar__text {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-4);
+  white-space: nowrap;
+}
+
+.agent-bar__title,
+.agent-bar__detail,
+.agent-bar__hint {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.agent-bar__title {
+  font-weight: 600;
+}
+
+/* The hint gives way before the title does. */
+.agent-bar__hint {
+  flex-shrink: 1000;
+  color: var(--wb-11);
+}
+
+.agent-bar__time {
+  flex-shrink: 0;
+  color: var(--wb-11);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.agent-bar .ui-field {
+  flex: 0 1 304px;
+  min-width: 120px;
+}
+
+.agent-bar .ui-input {
+  width: 100%;
+  padding: 6px 10px;
+  font-family: var(--font-mono);
+  font-size: 13px;
+  line-height: 18px;
+  text-overflow: ellipsis;
+}
+
+.agent-bar .ui-btn {
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+
+.agent-bar .agent-bar__copy {
+  min-width: 96px;
+}
+
+.agent-bar__dismiss {
+  flex-shrink: 0;
+  padding: 0 4px;
+  background: none;
+  border: none;
+  color: var(--wb-11);
+  font-size: 16px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.agent-bar__dismiss:hover {
+  color: var(--wb-12);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .agent-bar__spinner {
+    animation: none;
+  }
+}

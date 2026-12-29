@@ -15,9 +15,9 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.api.routes import compile, compile_chip, compile_rom, flash, intellisense, libraries, micropython_libs
-from app.core.config import settings
 from app.core.hooks import run_lifespan_startup
 from app.core.hooks import health_detail, health_probe
+from app.core.origins import ALLOWED_ORIGINS
 
 logger = logging.getLogger(__name__)
 
@@ -64,28 +64,11 @@ app = FastAPI(
     openapi_url="/api/openapi.json",
 )
 
-# CORS — local Vite dev, the prod web origin, AND the Velxio Desktop
-# Tauri origins. The desktop bundle runs from a non-http scheme so
-# every fetch to velxio.dev is cross-origin and the browser blocks
-# preflight unless we explicitly allow the Tauri scheme(s).
-#
-# Tauri origin per OS:
-#   - macOS / Linux: `tauri://localhost`
-#   - Windows:       `http://tauri.localhost`
-#   - older Tauri:   `https://tauri.localhost`
-# All three are listed so the desktop bundle works regardless of
-# host OS or Tauri version.
+# CORS — the list and the reason for each entry live in app/core/origins.py,
+# shared with the agent-control WebSocket, which CORS does not cover.
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=[
-        "http://localhost:5173",
-        "http://localhost:5174",
-        "http://localhost:5175",
-        "tauri://localhost",
-        "http://tauri.localhost",
-        "https://tauri.localhost",
-        settings.FRONTEND_URL,
-    ],
+    allow_origins=ALLOWED_ORIGINS,
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
@@ -118,6 +101,12 @@ app.include_router(flash.router, prefix="/api/flash", tags=["flash"])
 # WebSockets
 from app.api.routes import simulation
 app.include_router(simulation.router, prefix="/api/simulation", tags=["simulation"])
+
+# Agent control: an AI agent (through the MCP server) operates the simulation
+# open in a tab whose user turned it on. Sessions live in memory, so this
+# needs a single worker, like the simulation WebSocket above.
+from app.api.routes import automation
+app.include_router(automation.router, prefix="/api/automation", tags=["automation"])
 
 # IoT Gateway — HTTP proxy for ESP32 web servers
 from app.api.routes import iot_gateway

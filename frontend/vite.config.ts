@@ -74,6 +74,8 @@ export default defineConfig(({ command }) => ({
       '/api': {
         target: 'http://127.0.0.1:8001',
         changeOrigin: true,
+        // /api/automation/ws, the agent's link to the open tab.
+        ws: true,
       },
     },
   },

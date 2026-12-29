@@ -6,6 +6,13 @@ import { publishCompileOutput } from '../../lib/intellisenseRegistry';
 import { useEditorStore, chipFileGroupId } from '../../store/useEditorStore';
 import { useSimulatorStore, piRerunScript, keepWireShapes } from '../../store/useSimulatorStore';
 import { decideEngine } from '../../lib/instantEngine';
+import {
+  isAbandoned,
+  mayStart,
+  stopRunActivities,
+  trackRunActivity,
+  type RunActivity,
+} from '../../lib/runActivity';
 import { blockedByBoardGate } from '../../lib/proBoardGate';
 import { boardFlashSupport, requestFlashDialog } from '../../lib/flashRequest';
 import { onWebFlashImplChange } from '../../lib/proWebFlash';
@@ -33,6 +40,7 @@ import { triggerDownloadVlx } from '../../utils/vlxFile';
 import {
   compileProgress,
   MULTI_BOARD_PROGRESS_ID,
+  useCompileProgressStore,
 } from '../../store/useCompileProgressStore';
 import { LibraryManagerModal } from '../simulator/LibraryManagerModal';
 import { InstallLibrariesModal } from '../simulator/InstallLibrariesModal';
@@ -64,6 +72,19 @@ import { isSeatWire } from '../../utils/breadboardNets';
  * Proteus-style. id is matched when clearing so the findings survive an
  * auto-compile triggered by the same Run.
  */
+
+/**
+ * A MicroPython load ends by marking the board of that id as loaded, also when
+ * the workspace was replaced meanwhile. The board there now may be an Arduino
+ * one of the same id, which Run would take for compiled.
+ */
+function dropOldMicroPython(boardId: string): void {
+  const { boards, updateBoard } = useSimulatorStore.getState();
+  const board = boards.find((b) => b.id === boardId);
+  if (board?.compiledProgram === 'micropython-loaded' && board.languageMode !== 'micropython') {
+    updateBoard(boardId, { compiledProgram: null });
+  }
+}
 
 /**
  * Clear the output drives of every custom chip on the canvas and re-solve, so
@@ -370,6 +391,24 @@ export const EditorToolbar = ({
   // Compile All / Run All — runs sequentially, logs to console (no dialog)
   const [compileAllRunning, setCompileAllRunning] = useState(false);
 
+  // Another workspace: a compile, run or circuit question still open for the
+  // old one is over. What is left of it abandons itself (lib/runActivity), so
+  // the buttons and the progress card are let go here.
+  useEffect(
+    () =>
+      useProjectStore.subscribe((state, before) => {
+        if (state.workspaceVersion === before.workspaceVersion) return;
+        runInFlightRef.current = false;
+        pendingRunRef.current = null;
+        setVerification(null);
+        setVerifying(false);
+        setCompiling(false);
+        setCompileAllRunning(false);
+        useCompileProgressStore.getState().reset();
+      }),
+    [],
+  );
+
   const addLog = useCallback(
     (log: CompilationLog) => {
       setCompileLogs((prev: CompilationLog[]) => [...prev, log]);
@@ -396,6 +435,7 @@ export const EditorToolbar = ({
    */
   const prepareCustomChips = useCallback(
     async (
+      activity: RunActivity,
       chips: { id: string; properties: Record<string, unknown> }[],
       boardFiles: { name: string; content: string }[],
     ) => {
@@ -420,8 +460,10 @@ export const EditorToolbar = ({
         const chipTarget: CompileTarget = { id: chip.id, label: chipLabel, kind: 'chip' };
         // `location`: where a compiler line points in the chip's files, so
         // the editor marks the line (chipFiles.ts chipCompilerLines).
-        const clog = (type: CompilationLog['type'], message: string, location?: CompilationLog['location']) =>
+        const clog = (type: CompilationLog['type'], message: string, location?: CompilationLog['location']) => {
+          if (isAbandoned(activity)) return;
           addLog({ timestamp: new Date(), type, message, target: chipTarget, ...(location ? { location } : {}) });
+        };
 
         // 1. C -> WASM. ensureChipWasm recompiles when the wasm is missing
         //    OR the source hash changed since the last build (chip.c edits
@@ -430,6 +472,7 @@ export const EditorToolbar = ({
         //    It writes the component itself, merging onto live properties.
         if (sourceC) {
           const r = await ensureChipWasm(chip.id, clog);
+          if (isAbandoned(activity)) break;
           if (!r.ok) failed++;
         }
 
@@ -459,6 +502,7 @@ export const EditorToolbar = ({
             );
             try {
               const rr = await compileRom(file.content, target, fmt);
+              if (isAbandoned(activity)) break;
               if (rr.success && rr.rom_base64) {
                 // Merge onto the LIVE properties — the compile was an await
                 // and a stale spread here would revert anything written in
@@ -494,7 +538,7 @@ export const EditorToolbar = ({
     [addLog],
   );
 
-  const handleCompile = async () => {
+  const compileActive = async (activity: RunActivity): Promise<void> => {
     setCompiling(true);
     setMessage(null);
     setConsoleOpen(true);
@@ -533,7 +577,8 @@ export const EditorToolbar = ({
       const boardFiles = activeBoard?.activeFileGroupId
         ? useEditorStore.getState().getGroupFiles(activeBoard.activeFileGroupId)
         : files;
-      await prepareCustomChips(customChips, boardFiles);
+      await prepareCustomChips(activity, customChips, boardFiles);
+      if (isAbandoned(activity)) return;
     }
     // ── End custom-chip preparation ─────────────────────────────────────
 
@@ -562,15 +607,20 @@ export const EditorToolbar = ({
         const groupFiles = useEditorStore.getState().getGroupFiles(activeBoard.activeFileGroupId);
         const pyFiles = groupFiles.map((f) => ({ name: f.name, content: f.content }));
         await loadMicroPythonProgram(activeBoardId, pyFiles);
+        if (isAbandoned(activity)) {
+          dropOldMicroPython(activeBoardId);
+          return;
+        }
         blog('success', 'MicroPython firmware loaded successfully');
         noteBluetooth(kind, pyFiles, boardTarget);
         setMessage({ type: 'success', text: 'MicroPython ready' });
       } catch (err) {
+        if (isAbandoned(activity)) return;
         const errMsg = err instanceof Error ? err.message : 'Failed to load MicroPython';
         blog('error', errMsg);
         setMessage({ type: 'error', text: errMsg });
       } finally {
-        setCompiling(false);
+        if (!isAbandoned(activity)) setCompiling(false);
       }
       return;
     }
@@ -642,6 +692,7 @@ export const EditorToolbar = ({
         fqbn,
         currentProject?.id ?? null,
         (info) => {
+          if (isAbandoned(activity)) return;
           const { stdout } = info;
           const grew = stdout.length > lastStreamedLen;
           const delta = grew ? stdout.slice(lastStreamedLen) : '';
@@ -672,6 +723,7 @@ export const EditorToolbar = ({
         // compile-before-flash (utils/boardCompile.ts).
         compileOptionsForBoard(activeBoard),
       );
+      if (isAbandoned(activity)) return;
 
       // After the build settles, append the structured analysis on top of
       // the live stream — parseCompileResult highlights FAILED blocks and
@@ -750,14 +802,17 @@ export const EditorToolbar = ({
         setMissingLibHint(looksLikeMissingLib);
       }
     } catch (err) {
+      if (isAbandoned(activity)) return;
       const errMsg = err instanceof Error ? err.message : 'Compile failed';
       blog('error', errMsg);
       setMessage({ type: 'error', text: errMsg });
       if (progressBoardId) compileProgress.finish(progressBoardId, 'error');
     } finally {
-      setCompiling(false);
+      if (!isAbandoned(activity)) setCompiling(false);
     }
   };
+
+  const handleCompile = () => trackRunActivity(compileActive);
 
   // Track whether we should auto-run after compilation completes
   const autoRunAfterCompile = useRef(false);
@@ -783,8 +838,10 @@ export const EditorToolbar = ({
    * Warnings-only results don't block — the console entry is enough.
    */
   const checkOrBlock = useCallback(
-    async (resume: () => void): Promise<boolean> => {
+    async (activity: RunActivity, resume: () => void): Promise<boolean> => {
       const result = await runVerification();
+      // Stopped, or another project on screen, while the circuit was solved.
+      if (!mayStart(activity)) return false;
       if (!result) return true;
       if (result.errors.length === 0 && result.warnings.length === 0) return true;
 
@@ -823,7 +880,7 @@ export const EditorToolbar = ({
     [runVerification, setCompileLogs, setConsoleOpen],
   );
 
-  const handleRun = async (skipVerify = false) => {
+  const runActive = async (activity: RunActivity, skipVerify: boolean): Promise<void> => {
     console.log('[handleRun] click', { activeBoardId, running, codeChangedSinceLastCompile });
 
     // Pro gate, first thing: a run the gate refuses must not compile first.
@@ -849,10 +906,12 @@ export const EditorToolbar = ({
       setVerifying(true);
       let ok = false;
       try {
-        ok = await checkOrBlock(() => handleRun(true));
+        ok = await checkOrBlock(activity, () => void trackRunActivity((next) => runActive(next, true)));
       } finally {
-        setVerifying(false);
-        runInFlightRef.current = false;
+        if (!isAbandoned(activity)) {
+          setVerifying(false);
+          runInFlightRef.current = false;
+        }
       }
       if (!ok) return;
     }
@@ -873,15 +932,18 @@ export const EditorToolbar = ({
         // logged by checkOrBlock so they survive a "Run anyway".
         setCompileLogs((prev) => prev.filter((l) => l.target?.id === CIRCUIT_CHECK_TARGET.id));
         try {
-          await prepareCustomChips(customChips, files);
+          await prepareCustomChips(activity, customChips, files);
         } catch (e) {
+          if (isAbandoned(activity)) return;
           addLog({
             timestamp: new Date(),
             type: 'error',
             message: e instanceof Error ? e.message : String(e),
           });
         }
+        if (isAbandoned(activity)) return;
         setCompiling(false);
+        if (!mayStart(activity)) return;
         // Force the chip parts to re-attach with their freshly compiled WASM.
         useSimulatorStore.getState().restartParts();
       } else if (useSimulatorStore.getState().burntComponents.size > 0) {
@@ -915,6 +977,7 @@ export const EditorToolbar = ({
           stopBoard(activeBoardId);
           // Give the WebSocket a moment to close cleanly before reconnecting.
           await new Promise((resolve) => setTimeout(resolve, 300));
+          if (!mayStart(activity)) return;
         }
 
         setCompiling(true);
@@ -931,8 +994,13 @@ export const EditorToolbar = ({
           const groupFiles = useEditorStore.getState().getGroupFiles(board.activeFileGroupId);
           const pyFiles = groupFiles.map((f) => ({ name: f.name, content: f.content }));
           await loadMicroPythonProgram(activeBoardId, pyFiles);
+          if (isAbandoned(activity)) {
+            dropOldMicroPython(activeBoardId);
+            return;
+          }
           mlog('success', 'MicroPython firmware loaded');
         } catch (err) {
+          if (isAbandoned(activity)) return;
           const errMsg = err instanceof Error ? err.message : 'Failed to load MicroPython';
           mlog('error', errMsg);
           setMessage({ type: 'error', text: errMsg });
@@ -940,6 +1008,7 @@ export const EditorToolbar = ({
           return;
         }
         setCompiling(false);
+        if (!mayStart(activity)) return;
         startBoard(activeBoardId);
         setMessage(null);
         return;
@@ -969,6 +1038,7 @@ export const EditorToolbar = ({
             // power-cycle for a clean boot.
             stopBoard(activeBoardId);
             await new Promise((resolve) => setTimeout(resolve, 300));
+            if (!mayStart(activity)) return;
           }
           console.log('[handleRun] → startBoard (QEMU-Linux, no firmware)', activeBoardId);
           startBoard(activeBoardId);
@@ -987,11 +1057,13 @@ export const EditorToolbar = ({
         if (board?.running) {
           stopBoard(activeBoardId);
           await new Promise((resolve) => setTimeout(resolve, 300));
+          if (!mayStart(activity)) return;
         }
         if (!board?.compiledProgram || codeChangedSinceLastCompile) {
           console.log('[handleRun] auto-compile + run');
           autoRunAfterCompile.current = true;
-          await handleCompile();
+          await compileActive(activity);
+          if (!mayStart(activity)) return;
           const updatedBoard = useSimulatorStore
             .getState()
             .boards.find((b) => b.id === activeBoardId);
@@ -1038,7 +1110,8 @@ export const EditorToolbar = ({
       // Auto-compile if no program or code changed since last compile
       if (!board?.compiledProgram || codeChangedSinceLastCompile) {
         autoRunAfterCompile.current = true;
-        await handleCompile();
+        await compileActive(activity);
+        if (!mayStart(activity)) return;
         // After compile, check if it succeeded and run
         const updatedBoard = useSimulatorStore
           .getState()
@@ -1065,7 +1138,8 @@ export const EditorToolbar = ({
     // Legacy fallback
     if (!compiledHex || codeChangedSinceLastCompile) {
       autoRunAfterCompile.current = true;
-      await handleCompile();
+      await compileActive(activity);
+      if (!mayStart(activity)) return;
       const hex = useSimulatorStore.getState().compiledHex;
       if (autoRunAfterCompile.current && hex) {
         autoRunAfterCompile.current = false;
@@ -1084,8 +1158,13 @@ export const EditorToolbar = ({
     }
   };
 
+  const handleRun = (skipVerify = false) =>
+    trackRunActivity((activity) => runActive(activity, skipVerify));
+
   const handleStop = () => {
     trackStopSimulation();
+    // A run still on its way (circuit check, build) must not start after this.
+    stopRunActivities();
     if (isBoardless) {
       // Freeze the chip tick (the paused flag) AND clear the chip's output
       // drives so its LEDs go dark on Stop — not frozen at their last frame.
@@ -1128,7 +1207,9 @@ export const EditorToolbar = ({
    * Returns the count of boards that ended up with a runnable program (so
    * Run All can use it to decide whether to proceed to start them).
    */
-  const compileAllBoards = async (): Promise<{ ok: number; failed: number }> => {
+  const compileAllBoards = async (
+    activity: RunActivity,
+  ): Promise<{ ok: number; failed: number }> => {
     const boardsList = useSimulatorStore.getState().boards;
     // Every custom-chip is a target too — Compile-All / Run-All build chips
     // (WASM + ROM) alongside boards, so the flow works for a board + chip, for
@@ -1165,7 +1246,8 @@ export const EditorToolbar = ({
       const everyFile = boardsList.flatMap((b) =>
         useEditorStore.getState().getGroupFiles(b.activeFileGroupId),
       );
-      chipFailed = (await prepareCustomChips(allCustomChips, everyFile)).failed;
+      chipFailed = (await prepareCustomChips(activity, allCustomChips, everyFile)).failed;
+      if (isAbandoned(activity)) return { ok: 0, failed: chipFailed };
     }
 
     let ok = 0;
@@ -1210,10 +1292,15 @@ export const EditorToolbar = ({
           const groupFiles = useEditorStore.getState().getGroupFiles(board.activeFileGroupId);
           const pyFiles = groupFiles.map((f) => ({ name: f.name, content: f.content }));
           await loadMicroPythonProgram(board.id, pyFiles);
+          if (isAbandoned(activity)) {
+            dropOldMicroPython(board.id);
+            return { ok, failed: boardFailed };
+          }
           blog('success', 'MicroPython firmware loaded successfully');
           noteBluetooth(board.boardKind, pyFiles, boardTarget);
           ok++;
         } catch (err) {
+          if (isAbandoned(activity)) return { ok, failed: boardFailed };
           blog('error', err instanceof Error ? err.message : 'Failed to load MicroPython');
           boardFailed++;
         }
@@ -1254,6 +1341,7 @@ export const EditorToolbar = ({
           fqbn,
           currentProject?.id ?? null,
           (info) => {
+            if (isAbandoned(activity)) return;
             const { stdout } = info;
             const grew = stdout.length > lastStreamedLen;
             const delta = grew ? stdout.slice(lastStreamedLen) : '';
@@ -1279,6 +1367,7 @@ export const EditorToolbar = ({
           },
           { boardOptions: board.boardOptions, spiffsFiles: board.spiffsFiles, boardKind: board.boardKind, exampleId: useProjectStore.getState().currentExampleId, libraries: board.libraries, language: board.languageMode === 'espidf' ? 'espidf' : undefined },
         );
+        if (isAbandoned(activity)) return { ok, failed: boardFailed };
 
         const resultLogs = parseCompileResult(result, label, boardTarget, lastStreamedLen > 0, {
           groupId: board.activeFileGroupId,
@@ -1304,6 +1393,7 @@ export const EditorToolbar = ({
           boardFailed++;
         }
       } catch (err) {
+        if (isAbandoned(activity)) return { ok, failed: boardFailed };
         blog('error', err instanceof Error ? err.message : String(err));
         boardFailed++;
       }
@@ -1337,7 +1427,7 @@ export const EditorToolbar = ({
 
   const handleCompileAll = () => {
     trackCompileCode();
-    void compileAllBoards();
+    void trackRunActivity(compileAllBoards);
   };
 
   /**
@@ -1346,7 +1436,7 @@ export const EditorToolbar = ({
    * fresh WASM/ROM) + resuming the electrical solver when there's no board.
    * Mirrors single Run, generalised across all targets.
    */
-  const handleRunAll = async (skipVerify = false) => {
+  const runAll = async (activity: RunActivity, skipVerify: boolean): Promise<void> => {
     const sim = useSimulatorStore.getState();
     const boardsList = sim.boards;
     const chips = sim.components.filter((c) => c.metadataId === 'custom-chip');
@@ -1361,7 +1451,7 @@ export const EditorToolbar = ({
     // Same pre-flight safety check as handleRun — block on shorts / overcurrent
     // before starting every board, with a "Run anyway" escape.
     if (!skipVerify) {
-      const ok = await checkOrBlock(() => handleRunAll(true));
+      const ok = await checkOrBlock(activity, () => void trackRunActivity((next) => runAll(next, true)));
       if (!ok) return;
     }
 
@@ -1383,7 +1473,8 @@ export const EditorToolbar = ({
       );
 
     if (needsCompile) {
-      const { failed } = await compileAllBoards();
+      const { failed } = await compileAllBoards(activity);
+      if (!mayStart(activity)) return;
       if (failed > 0) return; // a board failed — don't start anything
     }
 
@@ -1401,6 +1492,8 @@ export const EditorToolbar = ({
           const groupFiles = useEditorStore.getState().getGroupFiles(board.activeFileGroupId);
           const pyFiles = groupFiles.map((f) => ({ name: f.name, content: f.content }));
           await loadMicroPythonProgram(board.id, pyFiles);
+          if (isAbandoned(activity)) dropOldMicroPython(board.id);
+          if (!mayStart(activity)) return;
         }
         trackRunSimulation(board.boardKind);
         reportRun(board.boardKind);
@@ -1418,6 +1511,9 @@ export const EditorToolbar = ({
       if (!anyBoardRunning) setElectricalPaused(false);
     }
   };
+
+  const handleRunAll = (skipVerify = false) =>
+    trackRunActivity((activity) => runAll(activity, skipVerify));
 
   /** Export the workspace as a portable .vlx — the lossless format, unlike
    *  the Wokwi .zip below which stores ONE board and drops the other boards'
