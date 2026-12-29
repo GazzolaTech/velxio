@@ -58,10 +58,11 @@ class Firmware:
 
 
 def run(events, pauses, until_ms: int, queued: bool = True, frozen=(0, 0),
-        scan_ms: int = 10) -> Firmware:
+        scan_ms: int = 10, busy_ms: int = 0) -> Firmware:
     """Play canvas events [(ms, keys)] against a guest that does not run
     during `pauses` [(from_ms, to_ms)]. While `frozen` the worker does not run
-    either: its events and its timer wait, and go before the guest on waking."""
+    either: its events and its timer wait, and go before the guest on waking.
+    Each key taken keeps the loop from scanning for `busy_ms` (a slow LCD)."""
     kp = MatrixKeypad(ROWS, COLS)
     fw = Firmware(kp)
     pending = list(events)
@@ -81,8 +82,9 @@ def run(events, pauses, until_ms: int, queued: bool = True, frozen=(0, 0),
         if timer is None and due is not None:
             timer = ms + max(1, round(due * 1000))
         if ms >= next_scan and not any(a <= ms < b for a, b in pauses):
+            taken = len(fw.typed)
             fw.scan(ms)
-            next_scan = ms + scan_ms
+            next_scan = ms + (busy_ms if busy_ms and len(fw.typed) > taken else scan_ms)
     return fw
 
 
@@ -146,6 +148,15 @@ def test_a_freeze_of_the_whole_worker_does_not_use_up_the_wait(next_key_ms):
     events = [(200, [A]), (450, []), (next_key_ms, [B]), (850, [])]
     fw = run(events, [(440, 1061)], 1600, frozen=(461, 1061))
     assert fw.typed == [{A}, {B}]
+
+
+@pytest.mark.parametrize('first_scan_ms, busy_ms', [(190, 220), (400, 0)])
+def test_no_key_is_lost_when_the_typing_starts_with_the_firmware(first_scan_ms, busy_ms):
+    """The first key is down before the released keypad was ever seen. It writes
+    an LCD through the first release, or its first scan comes after it."""
+    fw = run(taps([A, B, C, A], start=0), [(0, first_scan_ms)], 2200, busy_ms=busy_ms)
+    assert fw.typed == [{A}, {B}, {C}, {A}]
+    assert fw.kp.held == set()
 
 
 @pytest.mark.parametrize('scan_ms', [10, 50, 100])
@@ -220,8 +231,7 @@ def test_the_ceiling_lets_the_next_state_in_unseen():
 
 
 def test_a_sketch_on_interrupts_gets_every_state_when_it_happens():
-    kp = MatrixKeypad(ROWS, COLS)
-    kp.idle_levels()
+    kp = scanned()
     for ms, keys in taps([A, B, C]):
         kp.queue_held(keys, ms / 1000)
         assert kp.held == set(keys)
@@ -229,13 +239,20 @@ def test_a_sketch_on_interrupts_gets_every_state_when_it_happens():
 
 def test_a_sketch_that_scans_only_while_a_key_is_down_does_not_poll():
     """The press wakes it, it reads the key and sleeps through the release:
-    the next key does not wait for it."""
+    the next key waits for it once, as it may be starting, and never again."""
     kp = scanned()
     kp.queue_held([A], 1.0)
     look(kp, 1.0)
     kp.queue_held([], 1.25)
     kp.queue_held([B], 1.4)
-    assert kp.held == {B}
+    for _ in range(UNSEEN_STEPS):
+        assert kp.held == set()
+        kp.tick(1.9)
+    for start, key in ((1.9, A), (2.3, B), (2.7, A)):
+        look(kp, start)
+        kp.queue_held([], start + 0.25)
+        kp.queue_held([key], start + 0.4)
+        assert kp.held == {key}
 
 
 # ── what waits ───────────────────────────────────────────────────────────────

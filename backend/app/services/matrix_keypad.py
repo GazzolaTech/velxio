@@ -125,7 +125,9 @@ class HeldStates:
         self._last_read_us: float | None = None
         self._since_s = float('-inf')  # host time `held` came into force
         self._steps = 0                # timer steps spent waiting on it
-        self._polled = False           # the guest was last known to poll
+        self._was_read = False         # by a scan, ever
+        # The guest was last known to poll; None: not known yet.
+        self._polled: bool | None = None
 
     def _at_rest(self) -> bool:
         raise NotImplementedError
@@ -162,10 +164,20 @@ class HeldStates:
         """The guest has not looked at `held` for long enough: on_read counts."""
         return self._seen_us < OBSERVE_US
 
+    @property
+    def _worth_waiting(self) -> bool:
+        """The long wait, not UNSEEN_MAX_S. A guest not known yet, typed at as
+        it starts, gets it as well (one that does not poll uses it up, once),
+        unless its lines are set up and it reads nothing: it is on interrupts."""
+        if self._polled is None:
+            return self._was_read or not self.scanning
+        return self._polled
+
     def on_read(self, guest_us: float, now_s: float) -> list[tuple[int, int]]:
         """The guest is reading its GPIO inputs, at `guest_us` on its clock."""
         if not self.scanning:
             return []
+        self._was_read = True
         if self._last_read_us is not None:
             gap = guest_us - self._last_read_us
             if 0 <= gap < READ_GAP_MIN_US:
@@ -188,7 +200,7 @@ class HeldStates:
         """Host seconds until the next tick() is due; None: no state waits."""
         if not self._queue:
             return None
-        if self._polled:
+        if self._worth_waiting:
             return STEP_S
         return max(0.0, self._since_s + UNSEEN_MAX_S - now_s)
 
@@ -201,8 +213,9 @@ class HeldStates:
         """Let the next state in if `held` was seen, or was given its wait."""
         if not self._queue:
             return []
-        if self.unseen:
-            if (self._steps < UNSEEN_STEPS if self._polled
+        # What was there from the start keeps no one waiting, and proves nothing.
+        if self.unseen and self._since_s > float('-inf'):
+            if (self._steps < UNSEEN_STEPS if self._worth_waiting
                     else now_s - self._since_s < UNSEEN_MAX_S):
                 return []
             self._gave_up()
