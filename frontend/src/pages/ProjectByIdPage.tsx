@@ -7,7 +7,8 @@ import { useSEO } from '../utils/useSEO';
 import { EditorPage } from './EditorPage';
 import type { BoardInstance, BoardKind } from '../types/board';
 
-const DOMAIN = 'https://velxio.dev';
+// Addresses are relative: this copy can be served from any host.
+const DOMAIN = '';
 
 interface ProjectMeta {
   name: string;
@@ -31,16 +32,16 @@ export const ProjectByIdPage: React.FC = () => {
   useSEO(
     projectMeta && projectMeta.isPublic
       ? {
-          title: `${projectMeta.name} by ${projectMeta.ownerUsername} | Velxio`,
+          title: `${projectMeta.name} by ${projectMeta.ownerUsername} | GazzolaLab`,
           description: projectMeta.description
-            ? `${projectMeta.description} — Simulate and remix this Arduino project on Velxio.`
-            : `Arduino project by ${projectMeta.ownerUsername}. View and simulate it free on Velxio.`,
+            ? `${projectMeta.description} — Simulate and remix this Arduino project on GazzolaLab.`
+            : `Arduino project by ${projectMeta.ownerUsername}. View and simulate it free on GazzolaLab.`,
           url: `${DOMAIN}/project/${id}`,
         }
       : {
-          title: 'Project — Velxio Arduino Emulator',
+          title: 'Project — GazzolaLab Arduino Emulator',
           description:
-            'View and simulate this Arduino project on Velxio — free, open-source multi-board emulator.',
+            'View and simulate this Arduino project on GazzolaLab — free, open-source multi-board emulator.',
           url: `${DOMAIN}/editor`,
           noindex: true,
         },

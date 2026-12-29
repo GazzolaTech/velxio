@@ -176,7 +176,7 @@ def _write_arduino_user_files(
         logger.warning(f'[espidf] {text}')
         if progress_callback is not None:
             try:
-                progress_callback(f'[velxio] {text}\n')
+                progress_callback(f'[GazzolaLab] {text}\n')
             except Exception:
                 pass
 
@@ -814,7 +814,7 @@ async def _component_manager_lock(cache_dir: Path, progress_callback=None):
                 if progress_callback is not None:
                     try:
                         progress_callback(
-                            '[velxio] waiting for another build to finish fetching ESP-IDF components\n'
+                            '[GazzolaLab] waiting for another build to finish fetching ESP-IDF components\n'
                         )
                     except Exception:
                         pass
@@ -1110,7 +1110,7 @@ def _precompiled_archive_problem(facts: _ArchiveFacts | None, idf5: bool) -> tup
         lines.append(f'Compiled by: {", ".join(facts.compilers)}')
     if idf5 and built_idf4:
         clause = (
-            'was built for ESP-IDF 4.x (arduino-esp32 2.x), and Velxio builds ESP32 '
+            'was built for ESP-IDF 4.x (arduino-esp32 2.x), and GazzolaLab builds ESP32 '
             'sketches with arduino-esp32 3.x on ESP-IDF 5'
         )
         lines.append(
@@ -1744,7 +1744,7 @@ def _wifi_rewrite_notes(replaced: list[str]) -> list[str]:
     Worded like the MicroPython shim's serial note, so a C++ build and a
     MicroPython script tell the user the same thing."""
     return [
-        f'[velxio] SSID "{ssid}" is not part of the emulated network; this build '
+        f'[GazzolaLab] SSID "{ssid}" is not part of the emulated network; this build '
         f'connects to "{_QEMU_WIFI_SSID}" instead (open, no password)\n'
         for ssid in dict.fromkeys(replaced)
     ]
@@ -1763,7 +1763,7 @@ def _wifi_rewrite_summary(replaced: list[str]) -> Optional[str]:
         return None
     what = 'The WiFi networks in the code are' if len(names) > 1 else 'The WiFi network in the code is'
     return (
-        f'[velxio] {what} not part of the emulated network; this build connects to '
+        f'[GazzolaLab] {what} not part of the emulated network; this build connects to '
         f'"{_QEMU_WIFI_SSID}" instead (open, no password)'
     )
 
@@ -6615,7 +6615,7 @@ class ESPIDFCompiler:
             logger.info(f'[espidf] {text}')
             if progress_callback is not None:
                 try:
-                    progress_callback(f'[velxio] {text}\n')
+                    progress_callback(f'[GazzolaLab] {text}\n')
                 except Exception:
                     pass
 
@@ -8012,7 +8012,7 @@ class ESPIDFCompiler:
                 if progress_callback is not None:
                     try:
                         progress_callback(
-                            f'[velxio] fetching ESP-IDF component(s) {", ".join(repaired)} '
+                            f'[GazzolaLab] fetching ESP-IDF component(s) {", ".join(repaired)} '
                             f'again (an earlier copy was interrupted)\n'
                         )
                     except Exception:
@@ -8108,7 +8108,7 @@ class ESPIDFCompiler:
             logger.info('[espidf] warm build dir: skipping cmake configure')
             if progress_callback is not None:
                 try:
-                    progress_callback('[velxio] build dir is warm; skipping cmake configure\n')
+                    progress_callback('[GazzolaLab] build dir is warm; skipping cmake configure\n')
                 except Exception:
                     pass
         else:

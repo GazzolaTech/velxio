@@ -2464,7 +2464,7 @@ export function appendSimulatorNote(
   text: string,
   kind: 'note' | 'error' = 'note',
 ): void {
-  const line = `\r\n[Velxio] ${text}\r\n`;
+  const line = `\r\n[GazzolaLab] ${text}\r\n`;
   // A Linux board's console is a terminal fed by the bridge's serial callback,
   // not by the store: a note that only lands in serialOutput stays invisible
   // there until the terminal is mounted again. Send it down the path the
@@ -4551,7 +4551,7 @@ export const useSimulatorStore = create<SimulatorState>((set, get) => {
                 '        self._w = _vlx_net.WLAN(*a, **k)',
                 '    def connect(self, ssid=None, key=None, **kw):',
                 '        if ssid is not None and ssid not in _VLX_SSIDS:',
-                `            print("[velxio] SSID %r is not part of the emulated network; connecting to ${JSON.stringify(shimSsids[0]).replace(/"/g, "'")} instead" % ssid)`,
+                `            print("[GazzolaLab] SSID %r is not part of the emulated network; connecting to ${JSON.stringify(shimSsids[0]).replace(/"/g, "'")} instead" % ssid)`,
                 `            ssid, key = ${JSON.stringify(shimSsids[0])}, ""`,
                 '        if ssid is None:',
                 '            return self._w.connect()',
@@ -4757,7 +4757,7 @@ export const useSimulatorStore = create<SimulatorState>((set, get) => {
         const refuse = makeRunRefusedHandler(boardId, board.boardKind, () => {});
         refuse(
           areProBoardsSettled()
-            ? `The board "${board.boardKind}" is not available in this build of Velxio, so it cannot run.`
+            ? `The board "${board.boardKind}" is not available in this build of GazzolaLab, so it cannot run.`
             : `The board "${board.boardKind}" is still loading. Press Run again in a moment.`,
           'board_kind_unknown',
         );
@@ -5000,7 +5000,7 @@ export const useSimulatorStore = create<SimulatorState>((set, get) => {
           // A board the overlay registered without a simulator (createSimulator
           // returns none rather than an Uno's): nothing would run.
           makeRunRefusedHandler(boardId, board.boardKind, () => {})(
-            `The board "${board.boardKind}" has no simulator in this build of Velxio, so it cannot run.`,
+            `The board "${board.boardKind}" has no simulator in this build of GazzolaLab, so it cannot run.`,
             'board_no_simulator',
           );
           return;

@@ -27,7 +27,7 @@
         "title": "Arduino-Bibliotheken suchen und installieren",
         "label": "Bibliotheken"
       },
-      "import": "Projekt importieren (.vlx Velxio oder .zip Wokwi)",
+      "import": "Projekt importieren (.vlx GazzolaLab oder .zip Wokwi)",
       "export": "Aktuelles Projekt als .zip-Datei exportieren",
       "uploadFirmware": "Firmware hochladen (.hex, .bin, .elf, .uf2, .ihex) zur Umgehung der Kompilierung",
       "toggleConsole": "Ausgabekonsole umschalten",
@@ -352,8 +352,8 @@
       "clear": "Ausgabe löschen",
       "close": "Schließen",
       "empty": "Noch keine Kompilierungsausgabe. Klicken Sie auf „Kompilieren“, um zu beginnen.",
-      "bluetooth": "Velxio simuliert das Bluetooth dieses Boards nicht: Das Programm bleibt dort stehen, wo es Bluetooth einschaltet. WLAN funktioniert.",
-      "bluetoothNoRadio": "Der ESP32-P4 hat kein eigenes Funkmodul, und Velxio simuliert das Bluetooth des Chips daneben nicht: Das Einschalten schlägt fehl. WLAN funktioniert."
+      "bluetooth": "GazzolaLab simuliert das Bluetooth dieses Boards nicht: Das Programm bleibt dort stehen, wo es Bluetooth einschaltet. WLAN funktioniert.",
+      "bluetoothNoRadio": "Der ESP32-P4 hat kein eigenes Funkmodul, und GazzolaLab simuliert das Bluetooth des Chips daneben nicht: Das Einschalten schlägt fehl. WLAN funktioniert."
     },
     "compileProgress": {
       "compiling": "{{board}} wird kompiliert…",
@@ -509,6 +509,12 @@
     "format": {
       "failed": "Die Datei konnte nicht formatiert werden"
     },
+    "about": {
+      "basedOn": "Basiert auf Velxio",
+      "author": "Autor:",
+      "license": "Lizenz:",
+      "sourceCode": "Quellcode:"
+    },
     "menu": {
       "file": "Datei",
       "edit": "Bearbeiten",
@@ -527,9 +533,8 @@
       "toggleExplorer": "Datei-Explorer",
       "toggleConsole": "Ausgabekonsole",
       "toggleScope": "Oszilloskop / Logikanalysator",
-      "home": "Velxio-Startseite",
-      "about": "Über Velxio",
-      "discord": "Discord-Community",
+      "documentation": "Velxio-Dokumentation",
+      "about": "Über GazzolaLab",
       "github": "GitHub-Repository",
       "compile": "Kompilieren",
       "run": "Ausführen",

@@ -41,7 +41,7 @@ registerProBoards([
   },
 ]);
 
-const NOTE = 'Velxio does not simulate the Bluetooth of this board';
+const NOTE = 'GazzolaLab does not simulate the Bluetooth of this board';
 const BLE = '#include <BLEDevice.h>\nvoid setup() { BLEDevice::init("x"); }\nvoid loop() {}\n';
 const PLAIN = 'void setup() {}\nvoid loop() {}\n';
 

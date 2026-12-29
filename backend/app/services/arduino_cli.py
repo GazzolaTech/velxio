@@ -77,7 +77,7 @@ _BT_ASSERT_MARKERS = ("_needsbt.h", "This library needs Bluetooth enabled")
 
 _BT_NOT_EMULATED_NOTE = (
     "\n"
-    "Velxio: Bluetooth is not emulated on this board. The CYW43439 (the RM2\n"
+    "GazzolaLab: Bluetooth is not emulated on this board. The CYW43439 (the RM2\n"
     "module on the Pimoroni Pico Plus 2 W, and the same chip on the Pico W)\n"
     "is emulated for WiFi only — association, DHCP, DNS and real HTTP all\n"
     "work — but its Bluetooth controller is not modelled, so there is no\n"
@@ -360,7 +360,7 @@ def prepare_stm32_sketch(sketch_dir: Path, sources: dict[str, str]) -> list[str]
         header.write_text("// Empty: the STM32 core has no such header.\n", encoding="utf-8")
         if any(_ADAFRUIT_TFT_INCLUDE.search(text) for text in code.values()):
             notes.append(
-                f"[velxio] building with an empty {_STM32_EMPTY_HEADER}: Adafruit's TFT "
+                f"[GazzolaLab] building with an empty {_STM32_EMPTY_HEADER}: Adafruit's TFT "
                 "library includes it and the STM32 core has none (in the Arduino IDE, add "
                 "an empty file of that name to the sketch)"
             )
@@ -368,7 +368,7 @@ def prepare_stm32_sketch(sketch_dir: Path, sources: dict[str, str]) -> list[str]
         _INPUT_PULLUP_DEFINED.search(code.get("hal_conf_extra.h", ""))
     ):
         notes.append(
-            "[velxio] the Keypad library leaves its rows without a pull-up on an STM32, "
+            "[GazzolaLab] the Keypad library leaves its rows without a pull-up on an STM32, "
             "here and on the real board, so keys are missed or repeated: add a file "
             "hal_conf_extra.h to the sketch with the line "
             "#define INPUT_PULLUP INPUT_PULLUP"
@@ -419,7 +419,7 @@ def stm32_fqbn_with_options(
             ):
                 chosen = value
                 notes.append(
-                    f"[velxio] building with USB support, {_STM32_USB_MENU[value]}: the sketch "
+                    f"[GazzolaLab] building with USB support, {_STM32_USB_MENU[value]}: the sketch "
                     f"uses {word} (in the Arduino IDE it is chosen under Tools, here under "
                     "Board Options)"
                 )
@@ -1055,7 +1055,7 @@ class ArduinoCLIService:
                         if entries is None:
                             user_table.unlink()
                             build_notes.append(
-                                f"[velxio] partitions.csv is not used ({reason}); "
+                                f"[GazzolaLab] partitions.csv is not used ({reason}); "
                                 "building with the selected partition scheme"
                             )
                         else:
@@ -1065,7 +1065,7 @@ class ArduinoCLIService:
                             cmd += ["--build-property",
                                     f"upload.maximum_size={smallest_app_size(entries)}"]
                             build_notes.append(
-                                "[velxio] using the partitions.csv of the project "
+                                "[GazzolaLab] using the partitions.csv of the project "
                                 "instead of the partition scheme"
                             )
                     cmd += ["--output-dir", str(build_dir), str(sketch_dir)]

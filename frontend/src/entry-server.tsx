@@ -185,7 +185,7 @@ export function getPrerenderedExampleRoutes() {
     path: `/examples/${e.id}`,
     title: exampleSeoTitle(e),
     description: exampleSeoDescription(e, !exampleBoardKinds(e).some(isProBoardKind)),
-    url: `https://velxio.dev/examples/${e.id}`,
+    url: `/examples/${e.id}`,
     image: examplePicture(e),
   }));
 }

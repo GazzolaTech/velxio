@@ -236,7 +236,7 @@ export class RaspberryPi3Bridge {
       if (this.quietBootDefault) {
         this._quiet = true;
         const label = this.quietBootLabel || this.boardKind;
-        this._emitLocal(`[Velxio] Booting ${label} (Linux guest)`);
+        this._emitLocal(`[GazzolaLab] Booting ${label} (Linux guest)`);
         this._quietTimer = setInterval(() => this._emitLocal('.', false), 4000);
       }
     };

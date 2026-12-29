@@ -14,7 +14,7 @@ import { useSEO, type SEOMeta } from '../utils/useSEO';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
-const EDITOR: SEOMeta = { title: 'Editor', description: 'The editor', url: 'https://velxio.dev/editor' };
+const EDITOR: SEOMeta = { title: 'Editor', description: 'The editor', url: '/editor' };
 const EDITOR_ES = { title: 'Editor en español', description: 'El editor' };
 
 let root: Root | null = null;
@@ -83,8 +83,17 @@ describe('the title and the description', () => {
 
   it('are the ones given for a page that exists in one language: an example, a project', () => {
     installSeoText(() => ({ title: 'not this one', description: 'nor this' }));
-    open('/es/examples/blink/', { title: 'Blink', description: 'An LED', url: 'https://velxio.dev/examples/blink' });
+    open('/es/examples/blink/', { title: 'Blink', description: 'An LED', url: '/examples/blink' });
     expect(document.title).toBe('Blink');
+  });
+});
+
+describe('the address', () => {
+  it('is the one this copy is served from', () => {
+    open('/es/editor/', EDITOR);
+    const link = (selector: string) => document.querySelector(selector)?.getAttribute('href');
+    expect(link('link[rel="canonical"]')).toBe(`${window.location.origin}/es/editor/`);
+    expect(link('link[hreflang="x-default"]')).toBe(`${window.location.origin}/editor/`);
   });
 });
 

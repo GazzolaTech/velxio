@@ -27,7 +27,7 @@
         "title": "Buscar e instalar librerías Arduino",
         "label": "Librerías"
       },
-      "import": "Importar proyecto (.vlx Velxio o .zip Wokwi)",
+      "import": "Importar proyecto (.vlx GazzolaLab o .zip Wokwi)",
       "export": "Exportar el proyecto actual como archivo .zip",
       "uploadFirmware": "Subir firmware (.hex, .bin, .elf, .uf2, .ihex) para omitir la compilación",
       "toggleConsole": "Alternar consola de salida",
@@ -352,8 +352,8 @@
       "clear": "Limpiar salida",
       "close": "Cerrar",
       "empty": "Aún no hay salida de compilación. Haz clic en Compilar para empezar.",
-      "bluetooth": "Velxio no simula el Bluetooth de esta placa: el programa se va a detener donde lo enciende. El WiFi sí funciona.",
-      "bluetoothNoRadio": "El ESP32-P4 no tiene radio propia, y Velxio no simula el Bluetooth del chip que lo acompaña: encenderlo va a fallar. El WiFi sí funciona."
+      "bluetooth": "GazzolaLab no simula el Bluetooth de esta placa: el programa se va a detener donde lo enciende. El WiFi sí funciona.",
+      "bluetoothNoRadio": "El ESP32-P4 no tiene radio propia, y GazzolaLab no simula el Bluetooth del chip que lo acompaña: encenderlo va a fallar. El WiFi sí funciona."
     },
     "compileProgress": {
       "compiling": "Compilando {{board}}…",
@@ -509,6 +509,12 @@
     "format": {
       "failed": "No se pudo formatear el archivo"
     },
+    "about": {
+      "basedOn": "Basado en Velxio",
+      "author": "Autor:",
+      "license": "Licencia:",
+      "sourceCode": "Código:"
+    },
     "menu": {
       "file": "Archivo",
       "edit": "Edición",
@@ -527,9 +533,8 @@
       "toggleExplorer": "Explorador de archivos",
       "toggleConsole": "Consola de salida",
       "toggleScope": "Osciloscopio / Analizador lógico",
-      "home": "Inicio de Velxio",
-      "about": "Acerca de Velxio",
-      "discord": "Comunidad de Discord",
+      "documentation": "Documentación de Velxio",
+      "about": "Acerca de GazzolaLab",
       "github": "Repositorio en GitHub",
       "compile": "Compilar",
       "run": "Ejecutar",

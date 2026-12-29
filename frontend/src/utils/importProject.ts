@@ -82,7 +82,7 @@ export async function importProjectFile(file: File): Promise<ProjectImportResult
 
   throw new Error(
     `Unsupported project file: ${file.name}.\n` +
-      `Velxio accepts .vlx (Velxio projects) and .zip (Wokwi bundles).`,
+      `GazzolaLab accepts .vlx (GazzolaLab projects) and .zip (Wokwi bundles).`,
   );
 }
 

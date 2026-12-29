@@ -58,7 +58,6 @@ const OWN_LETTERS: readonly Locale[] = ['ja', 'ru', 'zh-cn'];
 /** But for names and marks, and two words that they took over. */
 const SAME_WORD = [
   'GitHub',
-  'Discord',
   'FQBN',
   'CPU',
   'Flash',

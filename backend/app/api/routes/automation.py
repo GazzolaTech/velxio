@@ -271,7 +271,7 @@ async def automation_command(request: Request) -> Response:
         if session is None:
             raise AutomationError(
                 "session_not_found",
-                "No active Velxio tab has this code. Ask the user to activate agent "
+                "No active GazzolaLab tab has this code. Ask the user to activate agent "
                 "control in the editor and share the code it shows.",
             )
         name, params, timeout_ms = _parse_command(await _read_body(request))

@@ -683,7 +683,7 @@ export function createAutomationCommands(options: AutomationCommandsOptions): Au
     if (boards.length > 0 && boards.every((b) => host.runsOnServer(b))) return;
     throw new AutomationError(
       'tab_hidden',
-      'The Velxio tab is in the background and this simulation only runs while it is visible.',
+      'The GazzolaLab tab is in the background and this simulation only runs while it is visible.',
     );
   }
 
@@ -915,7 +915,7 @@ export function createAutomationCommands(options: AutomationCommandsOptions): Au
 
   function requireEditor(): void {
     if (host.editorReady()) return;
-    throw new AutomationError('editor_not_ready', 'The Velxio editor is not open in this tab.');
+    throw new AutomationError('editor_not_ready', 'The GazzolaLab editor is not open in this tab.');
   }
 
   /** Waits for the user's answer, no longer than the command lasts. */
@@ -957,7 +957,7 @@ export function createAutomationCommands(options: AutomationCommandsOptions): Au
     if (!isObject(params.vlx)) throw invalid('"vlx" must be a project object.');
     requireEditor();
     if (!host.isVisible()) {
-      throw new AutomationError('tab_hidden', 'Bring the Velxio tab to the front to load a project.');
+      throw new AutomationError('tab_hidden', 'Bring the GazzolaLab tab to the front to load a project.');
     }
     const loadError = (err: unknown) =>
       new AutomationError('load_failed', err instanceof Error ? err.message : 'The project could not be loaded.');

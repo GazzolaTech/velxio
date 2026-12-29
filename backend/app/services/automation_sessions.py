@@ -62,7 +62,7 @@ class SessionLimitError(Exception):
 def _tab_closed() -> AutomationError:
     return AutomationError(
         "tab_closed",
-        "The Velxio tab disconnected. Ask the user to activate agent control again "
+        "The GazzolaLab tab disconnected. Ask the user to activate agent control again "
         "and share the new code.",
     )
 
@@ -149,7 +149,7 @@ class AutomationSession:
             )
         except asyncio.TimeoutError:
             await self._send_cancel(command_id)
-            raise AutomationError("timeout", "The Velxio tab did not answer in time.") from None
+            raise AutomationError("timeout", "The GazzolaLab tab did not answer in time.") from None
         except asyncio.CancelledError:
             await self._send_cancel(command_id)
             raise

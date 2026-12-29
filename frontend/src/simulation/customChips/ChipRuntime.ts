@@ -315,7 +315,7 @@ export interface ChipInstanceOptions {
  *  gives (backend chip_module_check.py NO_CHIP_SETUP). */
 export const NO_CHIP_SETUP =
   'The chip has no chip_setup function, so the simulator cannot start it. ' +
-  'A Velxio chip defines void chip_setup(void); a chip written for Wokwi includes ' +
+  'A GazzolaLab chip defines void chip_setup(void); a chip written for Wokwi includes ' +
   'wokwi-api.h and defines void chip_init(void). In C++ the function goes inside ' +
   'extern "C" { }.';
 

@@ -4,6 +4,7 @@
  * can be tested without a build (src/__tests__/seo-html.test.ts).
  */
 
+// Of the sitemap only, which needs whole addresses. The pages use relative ones.
 const DOMAIN = 'https://velxio.dev';
 
 // nginx serves each prerendered route as `<route>/index.html` and
@@ -53,7 +54,7 @@ export function setPageHead(html, { title, description, url, image, noindex, lan
     out = setMeta(out, attr, `${prefix}:title`, title);
     out = setMeta(out, attr, `${prefix}:description`, description);
     if (image) {
-      out = setMeta(out, attr, `${prefix}:image`, image.url.startsWith('/') ? `${DOMAIN}${image.url}` : image.url);
+      out = setMeta(out, attr, `${prefix}:image`, image.url);
       out = setMeta(out, attr, `${prefix}:image:alt`, title);
     }
   }

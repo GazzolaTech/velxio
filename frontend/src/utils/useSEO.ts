@@ -20,6 +20,11 @@ function qs(selector: string): HTMLMetaElement | null {
   return document.querySelector(selector) as HTMLMetaElement | null;
 }
 
+/** Where this copy is being served; the prerender has no address of its own. */
+function siteOrigin(): string {
+  return (typeof window !== 'undefined' && window.location?.origin) || 'http://localhost';
+}
+
 /**
  * Canonical + og:url must carry a trailing slash to match the URL the server
  * actually serves (nginx 301-redirects the slash-less form), so the canonical
@@ -28,7 +33,7 @@ function qs(selector: string): HTMLMetaElement | null {
  */
 function withTrailingSlash(u: string): string {
   try {
-    const parsed = new URL(u, 'https://velxio.dev');
+    const parsed = new URL(u, siteOrigin());
     if (!parsed.pathname.endsWith('/')) parsed.pathname += '/';
     return parsed.toString();
   } catch {
@@ -36,7 +41,6 @@ function withTrailingSlash(u: string): string {
   }
 }
 
-const DOMAIN = 'https://velxio.dev';
 const HREFLANG_ATTR = 'data-seo-hreflang';
 /** On the structured data of the page: this hook's, and the prerender's copy of it. */
 const PAGE_DATA_ATTR = 'data-seo-page';
@@ -84,7 +88,7 @@ function localeLinks(url: string): { canonical: string; alternates: { hreflang: 
   const canonicalDefault = withTrailingSlash(url);
   let strippedPath: string;
   try {
-    strippedPath = stripLocaleFromPath(new URL(url, DOMAIN).pathname);
+    strippedPath = stripLocaleFromPath(new URL(url, siteOrigin()).pathname);
   } catch {
     return { canonical: canonicalDefault, alternates: [] };
   }
@@ -97,7 +101,7 @@ function localeLinks(url: string): { canonical: string; alternates: { hreflang: 
     if (herePath !== urlPath) return { canonical: canonicalDefault, alternates: [] };
   }
   const current = typeof window !== 'undefined' ? getLocaleFromPath(window.location.pathname) : DEFAULT_LOCALE;
-  const variant = (l: (typeof LOCALES)[number]) => withTrailingSlash(`${DOMAIN}${localizedPath(strippedPath, l)}`);
+  const variant = (l: (typeof LOCALES)[number]) => withTrailingSlash(localizedPath(strippedPath, l));
   return {
     canonical: variant(current),
     alternates: [
@@ -113,7 +117,7 @@ function textHere(url: string, english: SeoText): SeoText {
   const locale = getLocaleFromPath(window.location.pathname);
   if (locale === DEFAULT_LOCALE) return english;
   try {
-    const path = stripLocaleFromPath(new URL(url, DOMAIN).pathname);
+    const path = stripLocaleFromPath(new URL(url, siteOrigin()).pathname);
     return (isLocalizedRoute(path) && seoTextFor(path, locale)) || english;
   } catch {
     return english;

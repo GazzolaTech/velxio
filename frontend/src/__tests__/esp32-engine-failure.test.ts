@@ -119,7 +119,7 @@ describe('an ESP32 whose engine fails', () => {
 
       await act(async () => engine.fail(SAID));
       expect([boardOf(id).running, engine.running]).toEqual([false, false]);
-      expect(boardOf(id).serialOutput).toContain(`[Velxio] The ESP32 simulation stopped: ${SAID}`);
+      expect(boardOf(id).serialOutput).toContain(`[GazzolaLab] The ESP32 simulation stopped: ${SAID}`);
       expect(store().serialMonitorOpen).toBe(true);
       expect(notes).toEqual([{ kind: 'error', text: `The ESP32 simulation stopped: ${SAID}` }]);
       expect(host.textContent).toContain(`stopped: ${SAID}`);

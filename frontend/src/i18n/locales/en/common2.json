@@ -27,7 +27,7 @@
         "title": "Search and install Arduino libraries",
         "label": "Libraries"
       },
-      "import": "Import project (.vlx Velxio or .zip Wokwi)",
+      "import": "Import project (.vlx GazzolaLab or .zip Wokwi)",
       "export": "Export the current project as a .zip file",
       "uploadFirmware": "Upload firmware (.hex, .bin, .elf, .uf2, .ihex) to bypass compilation",
       "toggleConsole": "Toggle Output Console",
@@ -352,8 +352,8 @@
       "clear": "Clear output",
       "close": "Close",
       "empty": "No compilation output yet. Click Compile to start.",
-      "bluetooth": "Velxio does not simulate the Bluetooth of this board: the program will stop where it turns it on. WiFi does work.",
-      "bluetoothNoRadio": "The ESP32-P4 has no radio of its own, and Velxio does not simulate the Bluetooth of the chip beside it: turning it on will fail. WiFi does work."
+      "bluetooth": "GazzolaLab does not simulate the Bluetooth of this board: the program will stop where it turns it on. WiFi does work.",
+      "bluetoothNoRadio": "The ESP32-P4 has no radio of its own, and GazzolaLab does not simulate the Bluetooth of the chip beside it: turning it on will fail. WiFi does work."
     },
     "compileProgress": {
       "compiling": "Compiling {{board}}...",
@@ -509,6 +509,12 @@
     "format": {
       "failed": "Could not format the file"
     },
+    "about": {
+      "basedOn": "Based on Velxio",
+      "author": "Author:",
+      "license": "License:",
+      "sourceCode": "Source code:"
+    },
     "menu": {
       "file": "File",
       "edit": "Edit",
@@ -527,9 +533,8 @@
       "toggleExplorer": "File Explorer",
       "toggleConsole": "Output Console",
       "toggleScope": "Oscilloscope / Logic Analyzer",
-      "home": "Velxio Home",
-      "about": "About Velxio",
-      "discord": "Discord Community",
+      "documentation": "Velxio documentation",
+      "about": "About GazzolaLab",
       "github": "GitHub Repository",
       "compile": "Compile",
       "run": "Run",

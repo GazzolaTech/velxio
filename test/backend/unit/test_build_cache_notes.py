@@ -29,7 +29,7 @@ CSV = (
     "spiffs, data, spiffs, 0x290000, 0x160000,\n"
 )
 NOTE = (
-    f'[velxio] The WiFi network in the code is not part of the emulated network; '
+    f'[GazzolaLab] The WiFi network in the code is not part of the emulated network; '
     f'this build connects to "{ec._QEMU_WIFI_SSID}" instead (open, no password)'
 )
 
@@ -72,9 +72,9 @@ def test_the_cache_keeps_the_esp32_size_and_the_wifi_note(tmp_path, monkeypatch)
 def test_the_output_never_names_the_network():
     out = ec._success_stdout("ninja: done\n", 1000, CSV, ["MyHomeNetwork", "Office"])
     assert "MyHomeNetwork" not in out and "Office" not in out
-    assert "[velxio] The WiFi networks in the code are not part of the emulated network" in out
+    assert "[GazzolaLab] The WiFi networks in the code are not part of the emulated network" in out
 
 
 def test_nothing_replaced_adds_no_note():
     out = ec._success_stdout("ninja: done\n", 1000, CSV, [])
-    assert "[velxio]" not in out
+    assert "[GazzolaLab]" not in out

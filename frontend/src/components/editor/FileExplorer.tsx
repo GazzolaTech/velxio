@@ -988,7 +988,7 @@ export const FileExplorer: React.FC<FileExplorerProps> = ({ onSaveClick, onNewCl
           </button>
           <button
             className="file-explorer-save-btn"
-            title="Open project (.vlx Velxio or .zip Wokwi)"
+            title="Open project (.vlx GazzolaLab or .zip Wokwi)"
             onClick={handleOpenProjectClick}
           >
             <IcoOpen />

@@ -104,7 +104,7 @@ if(window.WebSocket){
     try{
       var a=new URL(String(u),location.href);
       if(BOARD.test(a.hostname))
-        console.warn('[velxio] WebSocket to '+a.host+' cannot be proxied: the '+
+        console.warn('[GazzolaLab] WebSocket to '+a.host+' cannot be proxied: the '+
           'IoT gateway forwards HTTP only. HTTP routes and Server-Sent Events work.');
     }catch(e){}
     return p===undefined?new OW(u):new OW(u,p);
@@ -323,7 +323,7 @@ def _gateway_error(
         return Response(
             content=(
                 '<!doctype html><html><head><meta charset="utf-8">'
-                f'<title>Velxio — {title}</title>'
+                f'<title>GazzolaLab — {title}</title>'
                 '<meta name="viewport" content="width=device-width, initial-scale=1">'
                 f'<style>{_ERROR_PAGE_CSS}</style></head><body><div class="box">'
                 f'<h1>{title}</h1>{html_body}'
