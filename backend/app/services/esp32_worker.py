@@ -81,7 +81,8 @@ except ImportError:
 
 # Membrane keypad: the matrix as a circuit, not a scan (issue #327).
 try:
-    from app.services.matrix_keypad import MatrixKeypad as _MatrixKeypad
+    from app.services.matrix_keypad import (
+        ButtonPin as _ButtonPin, MatrixKeypad as _MatrixKeypad, ReadPace as _ReadPace)
 except ImportError:
     import importlib.util as _ilu_kp, pathlib as _pl_kp, sys as _sys_kp
     _spec_kp = _ilu_kp.spec_from_file_location(
@@ -90,6 +91,8 @@ except ImportError:
     _sys_kp.modules['matrix_keypad'] = _mod_kp
     _spec_kp.loader.exec_module(_mod_kp)  # type: ignore[union-attr]
     _MatrixKeypad = _mod_kp.MatrixKeypad          # type: ignore[assignment]
+    _ButtonPin = _mod_kp.ButtonPin                # type: ignore[assignment]
+    _ReadPace = _mod_kp.ReadPace                  # type: ignore[assignment]
 
 # IR envelope model: the demodulator's output, paced in real guest time (the
 # DHT22 player's per-read cap is wrong for a 50 us sampling ISR — see
@@ -1311,9 +1314,13 @@ def main() -> None:  # noqa: C901  (complexity OK for inline worker)
     # AND column maps to its keypad: which side the firmware scans is the
     # sketch's business (the Keypad library drives the columns).
     _keypad_by_gpio: dict[int, '_MatrixKeypad'] = {}
-    # Keypads whose held state the guest has yet to look at long enough: the
-    # only ones a GPIO_IN read has work for. This list, the set below and the
-    # keypads themselves are touched under the BQL only.
+    # Pins a push button moved (set_pin with `button`), under the BQL only. One
+    # goes when the guest takes its pin as an output.
+    _buttons: dict[int, '_ButtonPin'] = {}
+    _read_pace = _ReadPace()        # does the guest poll its inputs?
+    # Keypads and buttons whose held state the guest has yet to look at long
+    # enough: the only ones a GPIO_IN read has work for. This list, the set
+    # below and the keypads themselves are touched under the BQL only.
     _keypads_unseen: list = []
     _keypads_ticking: set = set()   # a ceiling timer is out for these
 
@@ -1377,6 +1384,10 @@ def main() -> None:  # noqa: C901  (complexity OK for inline worker)
     def _keypad_apply(changes) -> None:
         for kp_gpio, kp_level in changes:
             lib.qemu_picsimlab_set_pin(kp_gpio + 1, kp_level)
+            if kp_gpio not in _keypad_by_gpio:
+                # A button's: a strong drive, it beats a module pull until the
+                # guest takes the pad as an output.
+                _pads.inject(kp_gpio, kp_level)
 
     def _keypad_locked(fn, *args) -> None:
         # For our own threads. The QEMU callbacks already hold the BQL, which
@@ -1441,6 +1452,26 @@ def main() -> None:  # noqa: C901  (complexity OK for inline worker)
             if not kp.unseen:
                 _keypads_unseen.remove(kp)
 
+    def _set_input(gpio: int, level: int, down) -> None:
+        """A level the tab puts on a pin, under the BQL. `down` is None but
+        for one a push button caused (is one held?): only that may wait."""
+        btn = _buttons.get(gpio)
+        if down is not None and _lock_iothread is not None:
+            if btn is None:
+                btn = _buttons[gpio] = _ButtonPin(gpio, 1 - level, _read_pace)
+            _keypad_apply(btn.press(level, bool(down), time.monotonic()))
+            _keypad_follow(btn)
+        elif btn is None or btn.override(level):
+            _keypad_apply([(gpio, level)])
+
+    def _button_drop(gpio: int) -> None:
+        btn = _buttons.pop(gpio, None)
+        if btn is None:
+            return
+        btn.drop_waiting()  # so a timer still out does nothing
+        if btn in _keypads_unseen:
+            _keypads_unseen.remove(btn)
+
     def _keypad_install(gpio: int, sensor_data: dict) -> None:
         kp = _MatrixKeypad(sensor_data.get('rows'), sensor_data.get('cols'),
                            pull_of=lambda g: _pull_state.get(g, 1))
@@ -1455,6 +1486,7 @@ def main() -> None:  # noqa: C901  (complexity OK for inline worker)
             _keypad_uninstall({'keypad': existing})
         sensor_data['keypad'] = kp
         for w in kp.wires:
+            _button_drop(w)
             _keypad_by_gpio[w] = kp
         _keypad_apply(kp.idle_levels())
         _keypad_apply(kp.set_held(sensor_data.get('pressed')))
@@ -1930,6 +1962,11 @@ def main() -> None:  # noqa: C901  (complexity OK for inline worker)
                 # step() returns True when done; list-comp removes finished handlers.
                 if _sync_handlers:
                     _sync_handlers[:] = [h for h in _sync_handlers if not h.step()]
+                # A look every 5 ms is enough; the reads between cost this test.
+                _now_s = time.monotonic()
+                if _now_s - _read_pace.last_s >= 0.005:
+                    _read_pace.look(_guest_now_us(), _now_s,
+                                    not any(b.down for b in _buttons.values()))
                 if _keypads_unseen:
                     _keypads_on_read()
                 return  # always return for GPIO_IN syncs (fast path)
@@ -1980,6 +2017,8 @@ def main() -> None:  # noqa: C901  (complexity OK for inline worker)
             _kp = _keypad_by_gpio.get(gpio)
             if _kp is not None and direction in (0, 1):
                 _keypad_apply(_kp.on_enable(gpio, direction))
+            if direction == 1:
+                _button_drop(gpio)
             with _sensors_lock:
                 sensor = _sensors.get(gpio)
             if sensor is not None and sensor.get('type') in ('dht22', 'dht11') and direction in (0, 1):
@@ -3528,10 +3567,7 @@ def main() -> None:  # noqa: C901  (complexity OK for inline worker)
                 if _lock_iothread:
                     _lock_iothread(b'esp32_worker.py:set_pin', 0)
                 try:
-                    lib.qemu_picsimlab_set_pin(int(cmd['pin']) + 1, int(cmd['value']))
-                    # A strong drive: it beats a module pull until the guest
-                    # takes the pad as an output.
-                    _pads.inject(int(cmd['pin']), int(cmd['value']))
+                    _set_input(int(cmd['pin']), int(cmd['value']), cmd.get('button'))
                 finally:
                     if _unlock_iothread:
                         _unlock_iothread()

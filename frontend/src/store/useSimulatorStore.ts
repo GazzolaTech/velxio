@@ -406,6 +406,12 @@ export class Esp32BridgeShim {
     this.reportExternalLevel(pin, state);
   }
 
+  /** The same for a level a push button caused (Esp32Bridge.sendPinEvent). */
+  setButtonPinState(pin: number, state: boolean, down: boolean): void {
+    this.bridge.sendPinEvent(pin, state, down);
+    this.reportExternalLevel(pin, state);
+  }
+
   /**
    * Nothing in the circuit drives the pad any more (its wire was deleted): it
    * goes back to its own pull, or floats. Optional call: a stand-in bridge may

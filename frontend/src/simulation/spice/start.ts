@@ -75,6 +75,7 @@ export function createElectricalStorePort(): ElectricalStorePort {
         submittedNetlist: '',
         sourcedNets: snapshot.sourcedNets,
         netHold: snapshot.netHold,
+        buttonNets: snapshot.buttonNets,
       });
     },
   };

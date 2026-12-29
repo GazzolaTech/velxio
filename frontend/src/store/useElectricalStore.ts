@@ -87,6 +87,10 @@ export interface ElectricalSnapshot {
    *  of a pad's own pull from the circuit's by it, and a level that no pull of
    *  the pad moves. */
   netHold?: ReadonlyMap<string, NetHold>;
+  /** The nets with a push button on them, and the ones held in this solve
+   *  (BuildNetlistResult.buttonNets). connectDigitalInputsToMcu tells a level
+   *  a person caused by it. */
+  buttonNets?: ReadonlyMap<string, string>;
 }
 
 interface ElectricalState extends ElectricalSnapshot {
@@ -120,6 +124,7 @@ const EMPTY: ElectricalSnapshot = {
   sourcedNets: new Set(),
   voltageSources: [],
   netHold: undefined,
+  buttonNets: undefined,
 };
 
 export const useElectricalStore = create<ElectricalState>((set) => ({
