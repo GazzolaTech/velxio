@@ -74,6 +74,14 @@ UNSEEN_MAX_S = 0.1
 # States that may wait. One more pushes the oldest in, unseen: none is dropped,
 # and a sketch slower than the keys lags by this many states at most.
 QUEUE_MAX = 8
+# ReadPace: reads no further apart than this are one stretch of polling, ...
+POLL_GAP_MAX_US = 200_000
+# ... this much of it makes a guest that polls, ...
+POLLS_US = 150_000
+# ... it is remembered up to here, four long gaps' worth, ...
+POLLED_MAX_US = 4_000_000
+# ... and is over once the last read is this old, in host time.
+POLL_STALE_S = 2.0
 
 
 def wire_list(value) -> list[int]:
@@ -124,6 +132,10 @@ class HeldStates:
 
     def _settle(self) -> list[tuple[int, int]]:
         raise NotImplementedError
+
+    def _gave_up(self) -> None:
+        """`held` gives way unseen."""
+        self._polled = False
 
     @property
     def last(self):
@@ -193,7 +205,7 @@ class HeldStates:
             if (self._steps < UNSEEN_STEPS if self._polled
                     else now_s - self._since_s < UNSEEN_MAX_S):
                 return []
-            self._polled = False
+            self._gave_up()
         return self._enter(self._queue.popleft(), now_s)
 
     def _enter(self, held, now_s: float) -> list[tuple[int, int]]:
@@ -205,17 +217,59 @@ class HeldStates:
         return self._settle()
 
 
-class ButtonPin(HeldStates):
-    """One input pin as the buttons on it put it: a state is the pin's level.
-    Any GPIO read counts as a look at it: QEMU does not say which pin was read.
+class ReadPace:
+    """Whether the guest polls its GPIO inputs, by how close its reads come.
+
+    QEMU does not say which pin was read, so a sketch with its button on an
+    interrupt and a DHT22 read every 2 s looks like one that reads the button.
+    What differs is the time spent reading: a burst leaves some milliseconds, a
+    loop all of it. A long gap halves what was gathered and does not clear it:
+    between frequent reads it is a pause of the host, not the end of the loop.
     """
 
-    def __init__(self, gpio: int, level: int, polled: bool) -> None:
+    def __init__(self) -> None:
+        self.last_s = float('-inf')  # host time of the last look
+        self._last_us = 0.0
+        self._polled_us = 0.0
+        self._silent = True          # no read since a state gave way unseen
+
+    def look(self, guest_us: float, now_s: float, at_rest: bool) -> None:
+        """A read, some milliseconds after the last one told. One made with a
+        button down proves nothing: the press may have woken the sketch."""
+        gap = guest_us - self._last_us
+        if at_rest and self.last_s > float('-inf'):
+            if gap > POLL_GAP_MAX_US:
+                self._polled_us /= 2
+            else:
+                self._polled_us = min(self._polled_us + max(gap, 0), POLLED_MAX_US)
+        self._last_us = guest_us
+        self.last_s = now_s
+        self._silent = False
+
+    def gave_up(self) -> None:
+        self._silent = True
+
+    def polls(self, now_s: float) -> bool:
+        return (not self._silent and self._polled_us >= POLLS_US
+                and now_s - self.last_s < POLL_STALE_S)
+
+
+class ButtonPin(HeldStates):
+    """One input pin as the buttons on it put it: a state is the pin's level.
+    Any GPIO read counts as a look at it, and `pace`, which all the pins share,
+    says as a level comes in whether the guest is one to wait for.
+    """
+
+    def __init__(self, gpio: int, level: int, pace: ReadPace) -> None:
         super().__init__(level)
         self.gpio = gpio
         self.rest = level
+        self._pace = pace
         self._seen_us = OBSERVE_US  # nothing to wait for before the first press
-        self._polled = polled
+
+    @property
+    def down(self) -> bool:
+        return self.held != self.rest
 
     def press(self, level: int, down: bool, now_s: float) -> list[tuple[int, int]]:
         """A person put the pin at `level`; `down`: with a button held."""
@@ -228,12 +282,20 @@ class ButtonPin(HeldStates):
         if level == self.last:
             return not self._queue
         self._queue.clear()
-        self.held = level
+        self.held = self.rest = level
         self._seen_us = OBSERVE_US
         return True
 
     def _at_rest(self) -> bool:
-        return self.held == self.rest
+        return False  # a few reads at rest do not make it poll: `pace` tells
+
+    def _gave_up(self) -> None:
+        self._pace.gave_up()
+
+    def _enter(self, held, now_s: float) -> list[tuple[int, int]]:
+        # Settled here and not later: a pause from now on changes nothing.
+        self._polled = self._pace.polls(now_s)
+        return super()._enter(held, now_s)
 
     def _settle(self) -> list[tuple[int, int]]:
         return [(self.gpio, self.held)]

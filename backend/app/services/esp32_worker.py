@@ -81,7 +81,8 @@ except ImportError:
 
 # Membrane keypad: the matrix as a circuit, not a scan (issue #327).
 try:
-    from app.services.matrix_keypad import ButtonPin as _ButtonPin, MatrixKeypad as _MatrixKeypad
+    from app.services.matrix_keypad import (
+        ButtonPin as _ButtonPin, MatrixKeypad as _MatrixKeypad, ReadPace as _ReadPace)
 except ImportError:
     import importlib.util as _ilu_kp, pathlib as _pl_kp, sys as _sys_kp
     _spec_kp = _ilu_kp.spec_from_file_location(
@@ -91,6 +92,7 @@ except ImportError:
     _spec_kp.loader.exec_module(_mod_kp)  # type: ignore[union-attr]
     _MatrixKeypad = _mod_kp.MatrixKeypad          # type: ignore[assignment]
     _ButtonPin = _mod_kp.ButtonPin                # type: ignore[assignment]
+    _ReadPace = _mod_kp.ReadPace                  # type: ignore[assignment]
 
 # IR envelope model: the demodulator's output, paced in real guest time (the
 # DHT22 player's per-read cap is wrong for a 50 us sampling ISR — see
@@ -1315,7 +1317,7 @@ def main() -> None:  # noqa: C901  (complexity OK for inline worker)
     # Pins a push button moved (set_pin with `button`), under the BQL only. One
     # goes when the guest takes its pin as an output.
     _buttons: dict[int, '_ButtonPin'] = {}
-    _gpio_was_read = [False]        # the guest has read its inputs at all
+    _read_pace = _ReadPace()        # does the guest poll its inputs?
     # Keypads and buttons whose held state the guest has yet to look at long
     # enough: the only ones a GPIO_IN read has work for. This list, the set
     # below and the keypads themselves are touched under the BQL only.
@@ -1456,7 +1458,7 @@ def main() -> None:  # noqa: C901  (complexity OK for inline worker)
         btn = _buttons.get(gpio)
         if down is not None and _lock_iothread is not None:
             if btn is None:
-                btn = _buttons[gpio] = _ButtonPin(gpio, 1 - level, _gpio_was_read[0])
+                btn = _buttons[gpio] = _ButtonPin(gpio, 1 - level, _read_pace)
             _keypad_apply(btn.press(level, bool(down), time.monotonic()))
             _keypad_follow(btn)
         elif btn is None or btn.override(level):
@@ -1960,7 +1962,11 @@ def main() -> None:  # noqa: C901  (complexity OK for inline worker)
                 # step() returns True when done; list-comp removes finished handlers.
                 if _sync_handlers:
                     _sync_handlers[:] = [h for h in _sync_handlers if not h.step()]
-                _gpio_was_read[0] = True
+                # A look every 5 ms is enough; the reads between cost this test.
+                _now_s = time.monotonic()
+                if _now_s - _read_pace.last_s >= 0.005:
+                    _read_pace.look(_guest_now_us(), _now_s,
+                                    not any(b.down for b in _buttons.values()))
                 if _keypads_unseen:
                     _keypads_on_read()
                 return  # always return for GPIO_IN syncs (fast path)

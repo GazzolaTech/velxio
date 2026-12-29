@@ -14,9 +14,17 @@ from types import SimpleNamespace
 import pytest
 
 from app.services.esp32_lib_manager import EspLibManager
-from app.services.matrix_keypad import OBSERVE_US, UNSEEN_STEPS, ButtonPin
+from app.services.matrix_keypad import OBSERVE_US, UNSEEN_STEPS, ButtonPin, ReadPace
 
 PIN = 4
+
+
+def polling(until_s: float) -> ReadPace:
+    """A guest that has read its pins every 10 ms for the last second."""
+    pace = ReadPace()
+    for i in range(100, -1, -1):
+        pace.look((until_s - i / 100) * 1e6, until_s - i / 100, True)
+    return pace
 
 
 # ── the state of one pin ─────────────────────────────────────────────────────
@@ -24,7 +32,8 @@ PIN = 4
 def count_presses(taps, pauses, until_ms: int, queued: bool = True) -> int:
     """Taps [(down_ms, up_ms)] on an active-LOW button, read every 10 ms by a
     sketch with a 30 ms debounce that does not run during `pauses`."""
-    btn = ButtonPin(PIN, 1, polled=True)
+    pace = polling(-0.01)
+    btn = ButtonPin(PIN, 1, pace)
     events = sorted([(d, 0) for d, _ in taps] + [(u, 1) for _, u in taps])
     level = stable = raw = 1
     raw_since = presses = next_read = 0
@@ -45,6 +54,7 @@ def count_presses(taps, pauses, until_ms: int, queued: bool = True) -> int:
         if ms < next_read or any(a <= ms < b for a, b in pauses):
             continue
         next_read = ms + 10
+        pace.look(ms * 1000, ms / 1000, not btn.down)
         for _, level in btn.on_read(ms * 1000, ms / 1000):
             pass
         if level != raw:
@@ -68,6 +78,7 @@ def test_setup_the_level_applied_at_once_loses_presses():
 def test_a_pause_loses_no_press():
     assert count_presses(TAPS, PAUSES, 2800) == 5
     assert count_presses([(200, 250)], [(190, 500)], 1200) == 1
+    assert count_presses([(1200, 1450), (1600, 1850)], [(1190, 1790)], 2600) == 2
 
 
 def look(btn: ButtonPin) -> None:
@@ -76,14 +87,14 @@ def look(btn: ButtonPin) -> None:
 
 
 def test_a_level_already_seen_gives_way_at_once():
-    btn = ButtonPin(PIN, 1, polled=True)
+    btn = ButtonPin(PIN, 1, polling(10.0))
     assert btn.press(0, True, 10.0) == [(PIN, 0)]
     look(btn)
     assert btn.press(1, False, 10.0) == [(PIN, 1)]
 
 
 def test_an_active_high_button_waits_the_same():
-    btn = ButtonPin(PIN, 0, polled=True)
+    btn = ButtonPin(PIN, 0, polling(10.0))
     assert btn.press(1, True, 10.0) == [(PIN, 1)]
     assert btn.press(0, False, 10.0) == []
     look(btn)
@@ -91,7 +102,7 @@ def test_an_active_high_button_waits_the_same():
 
 
 def test_a_guest_that_reads_nothing_gets_the_level_at_the_ceiling():
-    btn = ButtonPin(PIN, 1, polled=True)
+    btn = ButtonPin(PIN, 1, polling(10.0))
     btn.press(0, True, 10.0)
     btn.press(1, False, 10.0)
     for _ in range(UNSEEN_STEPS - 1):
@@ -103,15 +114,53 @@ def test_a_guest_that_reads_nothing_gets_the_level_at_the_ceiling():
 
 
 def test_a_sketch_that_reads_only_while_it_is_down_does_not_poll():
-    btn = ButtonPin(PIN, 1, polled=False)
-    btn.press(0, True, 1.0)
-    look(btn)
-    btn.press(1, False, 1.25)
-    assert btn.press(0, True, 1.4) == [(PIN, 0)]
+    pace = ReadPace()
+    btn = ButtonPin(PIN, 1, pace)
+    for start in (1.0, 2.0, 3.0):
+        btn.press(0, True, start)
+        for i in range(25):
+            pace.look((start + i / 100) * 1e6, start + i / 100, not btn.down)
+        look(btn)
+        btn.press(1, False, start + 0.25)
+        assert btn.press(0, True, start + 0.4) == [(PIN, 0)]
+        look(btn)
+        btn.press(1, False, start + 0.6)
+
+
+def test_a_double_click_on_an_interrupt_does_not_wait_for_a_sensor_read_now_and_then():
+    """A DHT22 read every 2 s, some 20 ms of reads, is no loop on the button."""
+    pace = ReadPace()
+    for burst in range(5):
+        for i in range(5):
+            at = 2 * burst + i * 0.005
+            pace.look(at * 1e6, at, True)
+    btn = ButtonPin(PIN, 1, pace)
+    came = {8300: 0, 8380: 1, 8460: 0, 8540: 1}
+    entered = []
+    for ms in range(8300, 9000):
+        now = ms / 1000
+        changes = btn.press(came[ms], came[ms] == 0, now) if ms in came else []
+        if not changes and btn.due_in(now) == 0:
+            changes = btn.tick(now)
+        entered += [(ms, level) for _, level in changes]
+    assert [level for _, level in entered] == [0, 1, 0, 1]
+    assert all(at - ms <= 101 for (at, _), ms in zip(entered, came))
+
+
+def test_the_pace_of_the_reads():
+    pace = polling(10.0)
+    assert pace.polls(10.6), 'a pause under way'
+    assert not pace.polls(13.0), 'it stopped'
+    pace.look(10.6e6, 10.6, True)
+    assert pace.polls(10.6), 'one long gap between frequent reads'
+    pace.gave_up()
+    assert not pace.polls(10.61)
+    pace.look(10.62e6, 10.62, True)
+    assert pace.polls(10.62), 'it reads again'
 
 
 def test_another_signal_goes_ahead_of_what_waits_and_the_last_level_holds():
-    btn = ButtonPin(PIN, 1, polled=True)
+    btn = ButtonPin(PIN, 1, polling(10.0))
     btn.press(0, True, 10.0)
     btn.press(1, False, 10.0)
     assert btn.override(1) is False, 'where it ends already: the press goes on'
@@ -147,17 +196,21 @@ from .test_matrix_keypad_worker import NO_CEILING, look as guest_looks  # noqa: 
 
 @pytest.fixture
 def start(worker, monkeypatch):  # noqa: F811
-    """A guest that has read its pins. With `tmp_path` no wait ever runs out."""
+    """A guest that polls its pins, or reads them every 2 s (`every_ms`). With
+    `tmp_path` the wait for one that polls never runs out."""
     monkeypatch.setenv('BB_FAKE_GUEST_CLOCK', '1')
     monkeypatch.setenv('BB_FAKE_BQL', '1')
 
-    def make(tmp_path=None):
+    def make(tmp_path=None, every_ms=100):
         kw = {}
         if tmp_path is not None:
             kw['script'] = tmp_path / 'worker_no_ceiling.py'
             kw['script'].write_text(NO_CEILING)
         w = worker(**kw)
-        guest_looks(w, 0)
+        for i in range(10):
+            w.guest('clock', ns=i * every_ms * 1_000_000)
+            w.guest('dir', slot=-1, value=-1)
+            time.sleep(0.01)  # the worker takes one look every 5 ms
         return w
 
     return make
@@ -202,6 +255,16 @@ def test_a_signal_with_no_mark_beats_what_waits(start, tmp_path):
 
 def test_the_release_comes_to_a_guest_that_stopped_reading(start):
     w = start()
+    put(w, 0, button=1)
+    put(w, 1, button=0)
+    deadline = time.monotonic() + 10
+    while set_pins(w, PIN) != [0, 1] and time.monotonic() < deadline:
+        time.sleep(0.05)
+    assert set_pins(w, PIN) == [0, 1]
+
+
+def test_the_release_does_not_wait_for_a_guest_that_reads_now_and_then(start, tmp_path):
+    w = start(tmp_path, every_ms=2000)
     put(w, 0, button=1)
     put(w, 1, button=0)
     deadline = time.monotonic() + 10
