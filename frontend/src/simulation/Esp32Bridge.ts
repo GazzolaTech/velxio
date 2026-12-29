@@ -886,10 +886,18 @@ export class Esp32Bridge {
     return this._pendingSensors.some((s) => recordOwnsPin(s, gpioPin));
   }
 
-  /** Drive a GPIO pin from an external source (e.g. connected Arduino) */
-  sendPinEvent(gpioPin: number, state: boolean): void {
+  /**
+   * Drive a GPIO pin from an external source (e.g. connected Arduino).
+   *
+   * `buttonDown` only for a level a person caused with a push button (is one
+   * held now?): the worker lets such a level wait until the sketch has seen the
+   * one before it, so a pause of the emulator loses no press. Any other signal
+   * leaves it out and lands at once.
+   */
+  sendPinEvent(gpioPin: number, state: boolean, buttonDown?: boolean): void {
     if (this.ownsSensorPin(gpioPin)) return;
-    this._send({ type: 'esp32_gpio_in', data: { pin: gpioPin, state: state ? 1 : 0 } });
+    const button = buttonDown === undefined ? {} : { button: buttonDown ? 1 : 0 };
+    this._send({ type: 'esp32_gpio_in', data: { pin: gpioPin, state: state ? 1 : 0, ...button } });
   }
 
   /**

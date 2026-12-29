@@ -46,6 +46,18 @@ export function elementNumber(raw: unknown, fallback: number): number {
   return fallback;
 }
 
+/**
+ * Put the level of a push button that writes its pin itself (active LOW) on
+ * it, by the simulator's own way for one where it has it (Esp32BridgeShim).
+ */
+export function setButtonPin(sim: AnySimulator, pin: number, down: boolean): void {
+  const byHand = sim as {
+    setButtonPinState?: (pin: number, state: boolean, down: boolean) => void;
+  };
+  if (byHand.setButtonPinState) byHand.setButtonPinState(pin, !down, down);
+  else sim.setPinState(pin, !down);
+}
+
 /** Read the ADC instance from the simulator (returns null if not initialized) */
 export function getADC(avrSimulator: AnySimulator): any | null {
   return (avrSimulator as any).getADC?.() ?? null;

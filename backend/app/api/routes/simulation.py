@@ -190,7 +190,7 @@ async def simulation_websocket(websocket: WebSocket, client_id: str):
                 pin   = msg_data.get('pin', 0)
                 state = msg_data.get('state', 0)
                 if _use_lib():
-                    esp_lib_manager.set_pin_state(client_id, pin, state)
+                    esp_lib_manager.set_pin_state(client_id, pin, state, msg_data.get('button'))
                 else:
                     esp_qemu_manager.set_pin_state(client_id, pin, state)
 

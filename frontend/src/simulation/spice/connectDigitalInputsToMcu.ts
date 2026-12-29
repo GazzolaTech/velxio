@@ -103,6 +103,9 @@ export function connectDigitalInputsToMcu(): () => void {
   const lastLevel = new Map<string, boolean>();
   // The same for the level of a chip or a module, put back below.
   const lastHeld = new Map<string, boolean>();
+  // The push buttons held on each pad's net at the last level pushed. Kept
+  // across a change of the boards: it says who moved the pad, not where it is.
+  const lastButtons = new Map<string, string>();
   // The pads that hold a level pushed here, or a part's. Not lastLevel, which
   // is forgotten whenever the boards change while the simulators keep their
   // levels.
@@ -114,7 +117,8 @@ export function connectDigitalInputsToMcu(): () => void {
   let later: ReturnType<typeof setTimeout> | null = null;
 
   function injectDigitalInputs() {
-    const { nodeVoltages, pinNetMap, sourcedNets, voltageSources, netHold } = useElectricalStore.getState();
+    const { nodeVoltages, pinNetMap, sourcedNets, voltageSources, netHold, buttonNets } =
+      useElectricalStore.getState();
     const sources = new Set(voltageSources ?? []);
     const canvas = useSimulatorStore.getState();
     const { boards } = canvas;
@@ -124,6 +128,8 @@ export function connectDigitalInputsToMcu(): () => void {
       const sim = getBoardSimulator(board.id) as
         | {
             setPinState?: (pin: number, state: boolean) => void;
+            /** Optional seam: a level a push button caused (Esp32BridgeShim.setButtonPinState). */
+            setButtonPinState?: (pin: number, state: boolean, down: boolean) => void;
             /** Optional seam: nothing drives the pad, which goes back to its own pull or floats. */
             releasePinState?: (pin: number) => void;
             spiceDrivenInputs?: boolean;
@@ -206,6 +212,21 @@ export function connectDigitalInputsToMcu(): () => void {
         // The line of the pad has it already, from who holds it.
         if (busRegistry.onLine(board.id, gpio)) fromSolve(() => sim.setPinState!(gpio, level));
         else sim.setPinState!(gpio, level);
+      };
+      /**
+       * The level of the solve. It is a person's when the buttons held on the
+       * net are not the ones of the last level: one level per press or release,
+       * and whatever else moves the line goes as the circuit's.
+       */
+      const push = (gpio: number, net: string, level: boolean): void => {
+        const key = `${board.id}:${gpio}`;
+        const held = buttonNets?.get(net);
+        const byHand = held !== undefined && held !== (lastButtons.get(key) ?? '');
+        if (held !== undefined) lastButtons.set(key, held);
+        fromSolve(() => {
+          if (byHand && sim.setButtonPinState) sim.setButtonPinState(gpio, level, held !== '');
+          else sim.setPinState!(gpio, level);
+        });
       };
       // The pads with a source on them in this solve, their own stale one too.
       const live = new Set<number>();
@@ -302,7 +323,7 @@ export function connectDigitalInputsToMcu(): () => void {
           if (!pm?.getPinPull(gpio)) {
             says(null);
             if (!owned && !chip && fed.has(sim, gpio) && lastLevel.get(stateKey) !== false) {
-              fromSolve(() => sim.setPinState!(gpio, false));
+              push(gpio, net, false);
             }
           }
           continue;
@@ -362,7 +383,7 @@ export function connectDigitalInputsToMcu(): () => void {
         lastLevel.set(stateKey, next);
         lastHeld.delete(stateKey);
         fed.add(sim, gpio);
-        fromSolve(() => sim.setPinState!(gpio, next));
+        push(gpio, net, next);
       }
       if (!solved) continue;
       noteStraps(sim, straps);

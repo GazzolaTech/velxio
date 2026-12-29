@@ -1,7 +1,7 @@
 import { PartSimulationRegistry } from './PartSimulationRegistry';
 import { useElectricalStore } from '../../store/useElectricalStore';
 import { useSimulatorStore } from '../../store/useSimulatorStore';
-import { emitPropertyChange, firstBoardPin } from './partUtils';
+import { emitPropertyChange, firstBoardPin, setButtonPin } from './partUtils';
 import { dipSwitchValues } from '../benchParts';
 import { releaseLineGap, requestLine } from '../line/requestLine';
 import { LED_VISIBLE_BRIGHTNESS, reportLedBurnout, reportLedFault, solvedLedBranch } from './ledBranch';
@@ -542,10 +542,10 @@ PartSimulationRegistry.register('ky-040', {
     const onCW = () => emitDetent(true);
     const onCCW = () => emitDetent(false);
     const onPress = () => {
-      if (pinSW !== null) simulator.setPinState(pinSW, false);
+      if (pinSW !== null) setButtonPin(simulator, pinSW, true);
     };
     const onRelease = () => {
-      if (pinSW !== null) simulator.setPinState(pinSW, true);
+      if (pinSW !== null) setButtonPin(simulator, pinSW, false);
     };
 
     element.addEventListener('rotate-cw', onCW);

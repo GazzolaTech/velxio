@@ -29,6 +29,7 @@ import {
 } from './componentToSpice';
 import { auxRailNetName, isAuxRailNet, logicRailNetName } from './boardPinGroups';
 import { hasInternalNets, breadboardGroupKey, isBreadboard } from '../../utils/breadboardNets';
+import { flagProperty } from '../../utils/flagProperty';
 import { isJunction } from '../../utils/junction';
 import { MODULE_PULL_OHMS, modulePulls } from '../modulePulls';
 import { isChipLikePad } from '../customChips/chipLikePads';
@@ -240,6 +241,48 @@ export interface BuildNetlistResult {
    * from any other one (velxio/velxio-prod#107).
    */
   handContacts: Set<string>;
+  /**
+   * The nets a push button is on, directly or through resistors: net -> the
+   * ids of the ones held down in this deck, joined ('' for none). A level that
+   * changes along with it is a person's doing (connectDigitalInputsToMcu).
+   */
+  buttonNets: Map<string, string>;
+}
+
+function pushButtonNets(
+  components: readonly ComponentForSpice[],
+  netLookup: (componentId: string, pinName: string) => string | null | undefined,
+): Map<string, string> {
+  const groups = new UnionFind();
+  const nets = new Set<string>();
+  const buttons: Array<{ net: string; held: string | null }> = [];
+  for (const { id, metadataId, properties } of components) {
+    const isButton = metadataId === 'pushbutton' || metadataId === 'pushbutton-6mm';
+    if (!isButton && !metadataId.startsWith('resistor')) continue;
+    const on = (isButton ? ['1.l', '1.r', '2.l', '2.r', 'A', 'B'] : ['1', '2'])
+      .map((pin) => netLookup(id, pin))
+      .filter((net): net is string => !!net && !isRailNet(net));
+    for (const net of on) {
+      nets.add(net);
+      groups.union(on[0]!, net);
+    }
+    if (isButton && on.length > 0) {
+      buttons.push({ net: on[0]!, held: flagProperty(properties.pressed) ? id : null });
+    }
+  }
+  const heldOn = new Map<string, string[]>();
+  for (const { net, held } of buttons) {
+    const group = groups.find(net);
+    const ids = heldOn.get(group) ?? [];
+    if (held !== null) ids.push(held);
+    heldOn.set(group, ids);
+  }
+  const result = new Map<string, string>();
+  for (const net of nets) {
+    const ids = heldOn.get(groups.find(net));
+    if (ids) result.set(net, [...ids].sort().join(','));
+  }
+  return result;
 }
 
 export function buildNetlist(input: BuildNetlistInput): BuildNetlistResult {
@@ -1060,6 +1103,7 @@ export function buildNetlist(input: BuildNetlistInput): BuildNetlistResult {
     memoryCells,
     nodeMemoryCells,
     handContacts,
+    buttonNets: pushButtonNets(components, netLookup),
   };
 }
 

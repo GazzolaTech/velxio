@@ -12,7 +12,7 @@ import { PartSimulationRegistry } from './PartSimulationRegistry';
 import { attachSpiDevice } from '../buses';
 import type { AnySimulator, PartSimulationLogic } from './PartSimulationRegistry';
 import { RP2040Simulator } from '../RP2040Simulator';
-import { getADC, setAdcVoltage, emitPropertyChange, elementNumber, analogRailVolts, guestMillis } from './partUtils';
+import { getADC, setAdcVoltage, emitPropertyChange, elementNumber, analogRailVolts, guestMillis, setButtonPin } from './partUtils';
 import { isSyntheticChipPin } from '../customChips/syntheticPins';
 import { traceDetailed } from '../PinTrace';
 import { solveFeedsAdcPad } from '../spice/solveFedAdcPads';
@@ -462,11 +462,11 @@ PartSimulationRegistry.register('analog-joystick', {
     };
 
     const onPress = () => {
-      if (pinSW !== null) avrSimulator.setPinState(pinSW, false); // Active LOW
+      if (pinSW !== null) setButtonPin(avrSimulator, pinSW, true); // Active LOW
       el.pressed = true;
     };
     const onRelease = () => {
-      if (pinSW !== null) avrSimulator.setPinState(pinSW, true);
+      if (pinSW !== null) setButtonPin(avrSimulator, pinSW, false);
       el.pressed = false;
     };
 

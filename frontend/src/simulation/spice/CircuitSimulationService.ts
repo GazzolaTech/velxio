@@ -156,6 +156,8 @@ export interface ElectricalSnapshot {
   voltageSources?: string[];
   /** How well each net is held (BuildNetlistResult.netHold). */
   netHold?: ReadonlyMap<string, NetHold>;
+  /** The nets with a push button on them (BuildNetlistResult.buttonNets). */
+  buttonNets?: ReadonlyMap<string, string>;
 }
 
 /** What the service needs from the scheduler. */
@@ -671,6 +673,7 @@ export class CircuitSimulationService {
     start?: number;
     sourcedNets: Set<string>;
     netHold: ReadonlyMap<string, NetHold>;
+    buttonNets: ReadonlyMap<string, string>;
     /** The deck's capacitors and inductors (reactiveDevicesOf). */
     reactive: ReactiveDevice[];
     /** How long a step of this deck takes to settle, when the deck is a
@@ -2173,6 +2176,7 @@ export class CircuitSimulationService {
       start: analysis.kind === 'tran' && analysis.start ? Number(analysis.start) : undefined,
       sourcedNets,
       netHold,
+      buttonNets: built.buttonNets,
       reactive,
       settleS: padSettleS,
       switchSettleS,
@@ -2345,6 +2349,7 @@ export class CircuitSimulationService {
       sourcedNets: ctx.sourcedNets,
       voltageSources: ctx.voltageSources.map((vs) => vs.toLowerCase()),
       netHold: ctx.netHold,
+      buttonNets: ctx.buttonNets,
     };
     // A step started by hand goes out along its curve (see `following`),
     // to the pins too: what the work solved on the way was held from them.

@@ -563,7 +563,7 @@ manager.get_status(client_id)                         # → dict with runtime st
 | `start_esp32` | `{board, firmware_b64?}` | Start emulation |
 | `stop_esp32` | `{}` | Stop |
 | `load_firmware` | `{firmware_b64}` | Hot-reload firmware |
-| `esp32_gpio_in` | `{pin, state}` | Drive GPIO input (actual GPIO 0-39) |
+| `esp32_gpio_in` | `{pin, state, button?}` | Drive GPIO input (actual GPIO 0-39). `button` (1 held, 0 released) marks a level a push button caused, which waits until the sketch has seen the one before |
 | `esp32_serial_input` | `{bytes: [int], uart: 0}` | Send serial data to ESP32 |
 | `esp32_uart1_input` | `{bytes: [int]}` | UART1 RX |
 | `esp32_uart2_input` | `{bytes: [int]}` | UART2 RX |

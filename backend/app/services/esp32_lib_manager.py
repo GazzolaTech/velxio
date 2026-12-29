@@ -501,12 +501,17 @@ class EspLibManager:
 
     # ── GPIO / ADC / UART control ─────────────────────────────────────────────
 
-    def set_pin_state(self, client_id: str, pin: int | str, state_val: int) -> None:
-        """Drive a GPIO input pin (real GPIO number 0-39)."""
+    def set_pin_state(self, client_id: str, pin: int | str, state_val: int,
+                      button: int | None = None) -> None:
+        """Drive a GPIO input pin (real GPIO number 0-39). `button`: a push
+        button caused it, and one is held (1) or none is (0)."""
         with self._instances_lock:
             inst = self._instances.get(client_id)
         if inst and inst.running and inst.process.returncode is None:
-            self._write_cmd(inst, {'cmd': 'set_pin', 'pin': int(pin), 'value': state_val})
+            cmd = {'cmd': 'set_pin', 'pin': int(pin), 'value': state_val}
+            if button is not None:
+                cmd['button'] = button
+            self._write_cmd(inst, cmd)
 
     async def send_serial_bytes(
         self, client_id: str, data: bytes, uart_id: int = 0
