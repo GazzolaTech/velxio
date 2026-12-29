@@ -11,6 +11,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   AutomationError,
   createAutomationCommands,
+  createBrowserHost,
   keptLength,
   type AutomationActResult,
   type AutomationCommands,
@@ -226,6 +227,47 @@ describe('press', () => {
     expect(up!.guest - down!.guest).toBeGreaterThanOrEqual(150);
     expect(up!.guest - down!.guest).toBeLessThan(160);
     expect(up!.real - down!.real).toBeGreaterThanOrEqual(600);
+  });
+
+  it.each([
+    ['150 ms on a board with a clock of its own', 'arduino-uno', () => guest, {}, 150],
+    ['250 ms on a board with none', 'esp32', () => null, {}, 250],
+    ['what the agent says on a board with none', 'esp32', () => null, { hold_ms: 150 }, 150],
+    ['what the agent says on a board with a clock', 'arduino-uno', () => guest, { hold_ms: 250 }, 250],
+  ] as Array<[string, BoardKind, () => number | null, Props, number]>)(
+    'holds for %s',
+    async (_name, kind, boardClockMs, given, expected) => {
+      setBoard(kind);
+      addPart('btn1', 'pushbutton');
+      await act([{ do: 'press', component_id: 'btn1', ...given }], makeCommands({ boardClockMs }));
+      expect(told.map((t) => t.type)).toEqual(['button-press', 'button-release']);
+      expect(told[1]!.real - told[0]!.real).toBe(expected);
+    },
+  );
+
+  it("an ESP32 on QEMU has no clock of its own: the page's is not taken for one", () => {
+    const { addBoard, removeBoard } = useSimulatorStore.getState();
+    const { boardClockMs } = createBrowserHost();
+    const esp32 = addBoard('esp32', 0, 0);
+    const uno = addBoard('arduino-uno', 0, 0);
+    try {
+      expect(boardClockMs(esp32)).toBeNull();
+      expect(boardClockMs(uno)).toBeTypeOf('number');
+    } finally {
+      removeBoard(esp32);
+      removeBoard(uno);
+    }
+  });
+
+  it('types 64 keys with the default times on a board with no clock, within the default limit', async () => {
+    setBoard('esp32');
+    addPart('pad', 'membrane-keypad');
+    await act(
+      [{ do: 'press', component_id: 'pad', keys: '1'.repeat(64) }],
+      makeCommands({ boardClockMs: () => null }),
+    );
+    expect(told).toHaveLength(128);
+    expect(real).toBe(64 * 250 + 63 * 150);
   });
 
   it('gives up, and lets go, when the guest clock stands still', async () => {

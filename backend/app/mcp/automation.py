@@ -382,15 +382,15 @@ async def sim_act(
         list[dict[str, Any]],
         Field(
             description="1 to 50 steps, run in order. Each has 'do': "
-            '{"do":"press","component_id":"btn1","hold_ms":150}; '
-            '{"do":"press","component_id":"keypad1","keys":"1234#","hold_ms":150,"gap_ms":150}; '
+            '{"do":"press","component_id":"btn1"}; '
+            '{"do":"press","component_id":"keypad1","keys":"1234#"}; '
             '{"do":"set","component_id":"dht1","control":"temperature","value":31}; '
             '{"do":"serial","text":"status\\n","board_id":"esp32"}; '
             '{"do":"pause","ms":200}; '
             '{"do":"wait","for":{"type":"display","component_id":"lcd1","contains":"OPEN"},"timeout_ms":5000}; '
             '{"do":"wait","for":{"type":"serial","contains":"OK","board_id":"esp32"},"timeout_ms":5000}; '
             '{"do":"wait","for":{"type":"led","component_id":"led1","on":true},"timeout_ms":3000}. '
-            "board_id is optional: without it, the active board. hold_ms: 30 to 10000. keys: up to 64. serial text: up to 4096 characters."
+            "board_id is optional: without it, the active board. hold_ms: 30 to 10000; leave it out to get 150, or 250 on a board whose emulator has no clock of its own (ESP32). gap_ms between keys: 150 by default. keys: up to 64. serial text: up to 4096 characters."
         ),
     ],
     timeout_s: TimeoutS = DEFAULT_TIMEOUT_S,

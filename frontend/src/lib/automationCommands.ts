@@ -267,6 +267,16 @@ function engineOnServer(board: BoardInstance): boolean {
   return (bridge as unknown as { hostsCustomChips?: () => boolean }).hostsCustomChips?.() !== false;
 }
 
+/**
+ * boardScopeClockMs answers with the page's clock for a bridge that has no time
+ * of the guest's (both QEMU ones). Here that is a board with no clock.
+ */
+function ownClockMs(boardId: string): number | null {
+  const bridge = getEsp32Bridge(boardId) ?? getStm32Bridge(boardId);
+  if (!bridge) return boardScopeClockMs(boardId);
+  return (bridge as unknown as { scopeClockMs?: () => number | null }).scopeClockMs?.() ?? null;
+}
+
 /** The host for the editor open in this tab. */
 export function createBrowserHost(): AutomationHost {
   return {
@@ -277,7 +287,7 @@ export function createBrowserHost(): AutomationHost {
     runActivity: runActivityState,
     // DynamicComponent gives the element the component's id.
     getElement: (componentId) => document.getElementById(componentId),
-    boardClockMs: boardScopeClockMs,
+    boardClockMs: ownClockMs,
     runsOnServer: engineOnServer,
     hasWork: workspaceHasWork,
     validateProject: async (vlx) => {
@@ -304,7 +314,15 @@ const MAX_KEYS = 64;
 const MAX_SERIAL_IN = 4096;
 const MAX_CONTAINS = 1024;
 const MAX_WAIT_MS = 110_000;
-const HOLD_MS = { min: 30, max: 10_000, fallback: 150 };
+const HOLD_MS = { min: 30, max: 10_000 };
+/** How long a press lasts when the agent does not say. */
+const DEFAULT_HOLD_MS = 150;
+/**
+ * The same on a board with no clock of its own (an ESP32 on QEMU): the hold is
+ * then counted on the page's clock, and an emulator that stalls for a moment
+ * can sleep through a shorter one.
+ */
+const DEFAULT_HOLD_NO_CLOCK_MS = 250;
 const GAP_MS = { min: 0, max: 10_000, fallback: 150 };
 const WAIT_MS = { min: 0, max: MAX_WAIT_MS, fallback: 5000 };
 const PAUSE_MS = { min: 0, max: MAX_WAIT_MS };
@@ -331,7 +349,7 @@ type WaitFor =
   | { type: 'led'; componentId: string; on: boolean };
 
 type Step =
-  | { do: 'press'; componentId: string; keys: string | null; holdMs: number; gapMs: number }
+  | { do: 'press'; componentId: string; keys: string | null; holdMs: number | null; gapMs: number }
   | { do: 'set'; componentId: string; control: string; value: number }
   | { do: 'serial'; text: string; boardId: string | null }
   | { do: 'pause'; ms: number }
@@ -397,7 +415,8 @@ function parseStep(raw: unknown): Step {
         do: 'press',
         componentId: textParam(raw, 'component_id', 256),
         keys: raw.keys === undefined || raw.keys === null ? null : textParam(raw, 'keys', MAX_KEYS),
-        holdMs: msParam(raw, 'hold_ms', HOLD_MS),
+        holdMs:
+          raw.hold_ms === undefined || raw.hold_ms === null ? null : msParam(raw, 'hold_ms', HOLD_MS),
         gapMs: msParam(raw, 'gap_ms', GAP_MS),
       };
     case 'set': {
@@ -1193,11 +1212,16 @@ export function createAutomationCommands(options: AutomationCommandsOptions): Au
     const el = requireElement(c);
     const boardId = boardIdFor(c.id);
     requireRunning(boardId);
+    const holdMs =
+      step.holdMs ??
+      (boardId !== null && host.boardClockMs(boardId) === null
+        ? DEFAULT_HOLD_NO_CLOCK_MS
+        : DEFAULT_HOLD_MS);
     for (const [i, stroke] of strokes.entries()) {
       // Two presses with nothing between them can fall in one frame of the
       // engine, and the sketch would see a single one.
       if (i > 0 || afterPress) await guestSleep(ctx, step.gapMs, boardId);
-      await hold(ctx, el, stroke, step.holdMs, boardId);
+      await hold(ctx, el, stroke, holdMs, boardId);
     }
   }
 
