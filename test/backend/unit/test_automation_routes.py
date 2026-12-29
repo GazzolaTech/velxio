@@ -3,6 +3,7 @@ like to the tab (close codes) and to the agent (HTTP status)."""
 
 import asyncio
 import json
+import time
 from concurrent.futures import ThreadPoolExecutor
 
 import pytest
@@ -66,6 +67,20 @@ def close_code(ws) -> int:
     return caught.value.code
 
 
+def wait_until(condition, timeout: float = 5.0) -> bool:
+    """Whether the condition comes true in time.
+
+    Leaving `websocket_connect` only queues the disconnect: the app handles it
+    on the client's event loop, in another thread, maybe after the `with` ends.
+    """
+    deadline = time.monotonic() + timeout
+    while not condition():
+        if time.monotonic() >= deadline:
+            return False
+        time.sleep(0.005)
+    return True
+
+
 # ── Origin ───────────────────────────────────────────────────────────────────
 
 
@@ -111,7 +126,7 @@ def test_hello_is_answered_with_a_code(client, store):
         assert code.startswith("vlx_")
         assert ready == {"v": 1, "type": "ready", "idle_timeout_s": 1800, "max_age_s": 14400}
         assert len(store) == 1
-    assert len(store) == 0
+    assert wait_until(lambda: len(store) == 0), "the session outlived its tab"
 
 
 @pytest.mark.parametrize(

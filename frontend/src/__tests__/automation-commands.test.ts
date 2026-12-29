@@ -2,8 +2,10 @@
 /**
  * The commands an external agent runs in the open tab (lib/automationCommands).
  *
- * The clock is a fake that only moves when the code under test sleeps, so the
- * tests say exactly how much real time and how much guest time went by.
+ * The clock is a fake that only moves once the code under test has nothing
+ * left to do but sleep, and then to the first sleep that ends, so the tests say
+ * exactly how much real time and how much guest time went by. A sleep that is
+ * cancelled before that (the limit on a question already answered) takes none.
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
@@ -88,18 +90,59 @@ function addPart(id: string, metadataId: string, props: Props = {}, element: Pro
   return el;
 }
 
+interface Sleeper {
+  until: number;
+  wake: () => void;
+}
+let sleepers: Sleeper[] = [];
+let ticking = false;
+
+/** Ends the first sleep due, after whatever is still to run has run. */
+function tick(): void {
+  if (ticking) return;
+  ticking = true;
+  setTimeout(() => {
+    ticking = false;
+    if (sleepers.length === 0) return;
+    const next = sleepers.reduce((a, b) => (b.until < a.until ? b : a));
+    const ms = next.until - real;
+    real = next.until;
+    guest += ms * speed;
+    onTick();
+    // Unless what just happened cancelled it.
+    if (sleepers.includes(next)) next.wake();
+    if (sleepers.length > 0) tick();
+  }, 0);
+}
+
+const fakeSleep = (ms: number, signal: AbortSignal): Promise<void> =>
+  new Promise((resolve, reject) => {
+    const onAbort = () => {
+      sleepers = sleepers.filter((x) => x !== sleeper);
+      reject(new AutomationError('timeout', 'cancelled'));
+    };
+    const sleeper: Sleeper = {
+      until: real + ms,
+      wake: () => {
+        sleepers = sleepers.filter((x) => x !== sleeper);
+        signal.removeEventListener('abort', onAbort);
+        resolve();
+      },
+    };
+    if (signal.aborted) {
+      onAbort();
+      return;
+    }
+    signal.addEventListener('abort', onAbort);
+    sleepers.push(sleeper);
+    tick();
+  });
+
 function makeHost(overrides: Partial<AutomationHost> = {}): Partial<AutomationHost> {
   return {
     clock: {
       now: () => real,
-      sleep: async (ms, signal) => {
-        if (signal.aborted) throw new AutomationError('timeout', 'cancelled');
-        real += ms;
-        guest += ms * speed;
-        await Promise.resolve();
-        onTick();
-        if (signal.aborted) throw new AutomationError('timeout', 'cancelled');
-      },
+      sleep: fakeSleep,
       dispose: () => {},
     },
     isVisible: () => visible,
@@ -149,6 +192,7 @@ const errorLog = (message: string, target?: CompilationLog['target']): Compilati
 beforeEach(() => {
   real = 0;
   guest = 0;
+  sleepers = [];
   speed = 1;
   visible = true;
   toolbar = 'idle';
@@ -156,10 +200,12 @@ beforeEach(() => {
   told = [];
   ran = [];
   document.body.innerHTML = '';
+  // As a project load does: the live sensor values kept for the last test's
+  // parts go with them, and the next part of the same id starts with none.
+  useSimulatorStore.getState().setComponents([]);
   useSimulatorStore.setState({
     boards: [],
     activeBoardId: null,
-    components: [],
     wires: [],
     burntComponents: new Set<string>(),
   });
@@ -713,6 +759,19 @@ describe('load', () => {
     expect((await failure(load(commands))).code).toBe('user_declined');
     expect((await failure(load(commands))).code).toBe('user_declined');
     expect(confirmLoad).toHaveBeenCalledTimes(2);
+    expect(importProject).not.toHaveBeenCalled();
+  });
+
+  it('a question nobody answers ends with the command, and replaces nothing', async () => {
+    const importProject = vi.fn(async () => {});
+    const asked: AbortSignal[] = [];
+    const commands = makeCommands({ importProject }, (signal) => {
+      asked.push(signal);
+      return new Promise<boolean>(() => {});
+    });
+    expect((await failure(load(commands))).code).toBe('timeout');
+    expect(real).toBe(50_000);
+    expect(asked.map((s) => s.aborted)).toEqual([true]);
     expect(importProject).not.toHaveBeenCalled();
   });
 
