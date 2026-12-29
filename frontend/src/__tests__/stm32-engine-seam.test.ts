@@ -247,7 +247,7 @@ describe('an STM32 board on an engine in the tab', () => {
     engine.onSerialData!('a', 1);
     engine.onNote!('a note');
     engine.onSerialData!('b', 1);
-    await monitor(id, 'b');
+    await monitor(id, 'a note\r\nb');
     expect(boardOf(id).serialOutput).toBe('a\r\n[GazzolaLab] a note\r\nb');
     expect(raw.join('')).toBe('ab');
     expect(notes).toEqual([{ kind: 'note', text: 'a note' }]);
