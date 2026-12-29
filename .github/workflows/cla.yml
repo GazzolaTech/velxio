@@ -34,11 +34,13 @@ jobs:
   cla:
     name: CLA signed
     runs-on: ubuntu-latest
+    # The fork does not publish: upstream only.
     if: >-
-      github.event_name == 'pull_request_target' ||
+      github.repository == 'davidmonterocrespo24/velxio' &&
+      (github.event_name == 'pull_request_target' ||
       (github.event.issue.pull_request &&
        (github.event.comment.body == 'recheck' ||
-        github.event.comment.body == 'I have read the CLA Document and I hereby sign the CLA'))
+        github.event.comment.body == 'I have read the CLA Document and I hereby sign the CLA')))
     steps:
       - name: CLA Assistant Lite
         # contributor-assistant/github-action v2.6.1

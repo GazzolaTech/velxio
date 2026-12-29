@@ -19,7 +19,8 @@ on:
 jobs:
   notify:
     # Run on a merged PR into release, or on a manual dispatch.
-    if: github.event_name == 'workflow_dispatch' || github.event.pull_request.merged == true
+    # The fork does not publish: upstream only.
+    if: github.repository == 'davidmonterocrespo24/velxio' && (github.event_name == 'workflow_dispatch' || github.event.pull_request.merged == true)
     runs-on: ubuntu-latest
     permissions:
       contents: write   # necesario para pushear CHANGELOG.md + version bump
