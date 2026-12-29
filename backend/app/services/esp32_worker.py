@@ -1311,6 +1311,11 @@ def main() -> None:  # noqa: C901  (complexity OK for inline worker)
     # AND column maps to its keypad: which side the firmware scans is the
     # sketch's business (the Keypad library drives the columns).
     _keypad_by_gpio: dict[int, '_MatrixKeypad'] = {}
+    # Keypads whose held state the guest has yet to look at long enough: the
+    # only ones a GPIO_IN read has work for. This list, the set below and the
+    # keypads themselves are touched under the BQL only.
+    _keypads_unseen: list = []
+    _keypads_ticking: set = set()   # a ceiling timer is out for these
 
     # ── Pads with a module pull (pad_model.py) ───────────────────────────────
     # The tab maps every board pin a module's resistor is on (`pulls` in the
@@ -1373,6 +1378,69 @@ def main() -> None:  # noqa: C901  (complexity OK for inline worker)
         for kp_gpio, kp_level in changes:
             lib.qemu_picsimlab_set_pin(kp_gpio + 1, kp_level)
 
+    def _keypad_locked(fn, *args) -> None:
+        # For our own threads. The QEMU callbacks already hold the BQL, which
+        # is not recursive, and take _sensors_lock under it: never call this
+        # with _sensors_lock held.
+        if _lock_iothread:
+            _lock_iothread(b'esp32_worker.py:keypad', 0)
+        try:
+            fn(*args)
+        finally:
+            if _unlock_iothread:
+                _unlock_iothread()
+
+    def _keypad_press(kp, keys) -> None:
+        if _lock_iothread is None:
+            # Nothing would serialise the queue with the callbacks.
+            _keypad_apply(kp.set_held(keys))
+            return
+        _keypad_apply(kp.queue_held(keys, time.monotonic()))
+        _keypad_follow(kp)
+
+    def _keypad_follow(kp) -> None:
+        """Have the guest's reads counted, and the ceiling timed, as needed."""
+        if _lock_iothread is None:
+            return
+        if kp.unseen and kp not in _keypads_unseen:
+            _keypads_unseen.append(kp)
+        wait_s = kp.due_in(time.monotonic())
+        if wait_s is not None and kp not in _keypads_ticking:
+            _keypads_ticking.add(kp)
+            t = threading.Timer(max(wait_s, 0.001), _keypad_tick, args=(kp,))
+            t.daemon = True
+            t.start()
+
+    def _keypad_tick(kp) -> None:
+        """The ceiling, from a host thread: a guest that never reads its pins
+        (interrupts, deep sleep) still gets the states that wait. Runs only
+        while one does."""
+        if _stopped.is_set():
+            return
+
+        def _step() -> None:
+            _keypads_ticking.discard(kp)
+            if _stopped.is_set():
+                return  # the stop came while this waited for the BQL
+            now_s = time.monotonic()
+            if kp.due_in(now_s) is None:
+                return  # the guest's reads let them all in, or it was removed
+            _keypad_apply(kp.tick(now_s))
+            _keypad_follow(kp)
+
+        _keypad_locked(_step)
+
+    def _keypads_on_read() -> None:
+        # Inside the guest's GPIO_IN read, like the sync handlers: the levels
+        # set here are the ones that read returns.
+        if not any(kp.scanning for kp in _keypads_unseen):
+            return
+        guest_us, now_s = _guest_now_us(), time.monotonic()
+        for kp in tuple(_keypads_unseen):
+            _keypad_apply(kp.on_read(guest_us, now_s))
+            if not kp.unseen:
+                _keypads_unseen.remove(kp)
+
     def _keypad_install(gpio: int, sensor_data: dict) -> None:
         kp = _MatrixKeypad(sensor_data.get('rows'), sensor_data.get('cols'),
                            pull_of=lambda g: _pull_state.get(g, 1))
@@ -1390,12 +1458,15 @@ def main() -> None:  # noqa: C901  (complexity OK for inline worker)
             _keypad_by_gpio[w] = kp
         _keypad_apply(kp.idle_levels())
         _keypad_apply(kp.set_held(sensor_data.get('pressed')))
-        _log(f'matrix-keypad installed rows={kp.rows} cols={kp.cols} (anchor gpio={gpio})')
+        _keypad_follow(kp)
 
     def _keypad_uninstall(sensor_data: dict) -> None:
         kp = sensor_data.get('keypad')
         if not kp:
             return
+        kp.set_held([])  # drops what waits, so a timer still out does nothing
+        if kp in _keypads_unseen:
+            _keypads_unseen.remove(kp)
         for w in kp.wires:
             if _keypad_by_gpio.get(w) is kp:
                 del _keypad_by_gpio[w]
@@ -1859,6 +1930,8 @@ def main() -> None:  # noqa: C901  (complexity OK for inline worker)
                 # step() returns True when done; list-comp removes finished handlers.
                 if _sync_handlers:
                     _sync_handlers[:] = [h for h in _sync_handlers if not h.step()]
+                if _keypads_unseen:
+                    _keypads_on_read()
                 return  # always return for GPIO_IN syncs (fast path)
             marker = direction & 0xF000
             if marker == 0x5000:  # LEDC duty change (from esp32_ledc.c)
@@ -3248,7 +3321,11 @@ def main() -> None:  # noqa: C901  (complexity OK for inline worker)
                 'responding': False,
             }
             if sensor_type == 'matrix-keypad':
+                # No BQL here: the QEMU thread holds it until _sensors_ready,
+                # and runs no guest code before that.
                 _keypad_install(gpio, sensor_data)
+                _kp = sensor_data['keypad']
+                _log(f'matrix-keypad installed rows={_kp.rows} cols={_kp.cols}')
             # For I2C sensors, also create the slave state machine immediately
             # so _on_i2c_event can find it when the firmware's Wire.begin() runs.
             elif sensor_type == 'mpu6050':
@@ -3606,9 +3683,7 @@ def main() -> None:  # noqa: C901  (complexity OK for inline worker)
                     'saw_low': False,
                     'responding': False,
                 }
-                if sensor_type == 'matrix-keypad':
-                    _keypad_install(gpio, sensor_data)
-                elif sensor_type == 'ir-nec':
+                if sensor_type == 'ir-nec':
                     # A demodulator's output idles HIGH and the host owns it:
                     # nothing on the canvas or in the guest may drive this pad.
                     # Seeded here rather than on the first frame, because a
@@ -3649,6 +3724,10 @@ def main() -> None:  # noqa: C901  (complexity OK for inline worker)
                     sensor_data['i2c_addr'] = i2c_addr
                     sensor_data['slave'] = sink
                 _sensors[gpio] = sensor_data
+            if sensor_type == 'matrix-keypad':
+                _keypad_locked(_keypad_install, gpio, sensor_data)
+                _kp = sensor_data['keypad']
+                _log(f'matrix-keypad installed rows={_kp.rows} cols={_kp.cols}')
             _log(f'Sensor {sensor_type} attached on GPIO {gpio}')
 
         elif c == 'sensor_update':
@@ -3658,6 +3737,7 @@ def main() -> None:  # noqa: C901  (complexity OK for inline worker)
             # the block below would deadlock the command thread on the first
             # button press.
             _ir_pending: list = []
+            _kp_pressed = None
             with _sensors_lock:
                 sensor = _sensors.get(gpio)
                 if sensor:
@@ -3683,22 +3763,8 @@ def main() -> None:  # noqa: C901  (complexity OK for inline worker)
                         if fired:
                             _ir_pending.append((gpio, _ir_pulses_for(sensor)))
                     elif stype == 'matrix-keypad':
-                        kp = sensor.get('keypad')
-                        if kp is not None and 'pressed' in cmd:
-                            # Same rule as set_pin above: this runs on the
-                            # command thread and drives pins a sketch may have
-                            # interrupts on. The calls from QEMU callbacks
-                            # (pin write/dir sync) must NOT take the lock —
-                            # they already hold it and the BQL is not
-                            # recursive — so the lock lives at the THREAD
-                            # boundary, not inside _keypad_apply.
-                            if _lock_iothread:
-                                _lock_iothread(b'esp32_worker.py:keypad', 0)
-                            try:
-                                _keypad_apply(kp.set_held(cmd.get('pressed')))
-                            finally:
-                                if _unlock_iothread:
-                                    _unlock_iothread()
+                        if 'pressed' in cmd:
+                            _kp_pressed = sensor.get('keypad')
                     elif stype == 'mpu6050' and slave is not None:
                         # Only what this update names: a value it leaves out
                         # stays where the record or an earlier update put it.
@@ -3733,6 +3799,13 @@ def main() -> None:  # noqa: C901  (complexity OK for inline worker)
                             except Exception as e:
                                 _log(f'[custom-chip] pad_volts update failed: {e!r}')
 
+            if _kp_pressed is not None:
+                # Same rule as set_pin above: this drives pins a sketch may
+                # have interrupts on, so it needs the BQL. Outside
+                # _sensors_lock, which the QEMU thread takes while it holds
+                # the BQL: the two in the other order deadlock.
+                _keypad_locked(_keypad_press, _kp_pressed, cmd.get('pressed'))
+
             for _g, _p in _ir_pending:
                 with _sensors_lock:
                     _s = _sensors.get(_g)
@@ -3743,8 +3816,6 @@ def main() -> None:  # noqa: C901  (complexity OK for inline worker)
             gpio = int(cmd['pin'])
             with _sensors_lock:
                 sensor = _sensors.pop(gpio, None)
-                if sensor and sensor.get('type') == 'matrix-keypad':
-                    _keypad_uninstall(sensor)
                 if sensor and sensor.get('type') == 'custom-chip':
                     _detach_custom_chip_sensor(sensor)
                 _int_drv = sensor.get('int_driver') if sensor else None
@@ -3755,6 +3826,8 @@ def main() -> None:  # noqa: C901  (complexity OK for inline worker)
                 # By identity, the record's pin: a second device at the same
                 # address (the same sensor on the other controller) stays.
                 _i2c_table.remove(('sensor', gpio))
+            if sensor and sensor.get('type') == 'matrix-keypad':
+                _keypad_locked(_keypad_uninstall, sensor)
             # The pads a departed chip drove go back to the guest, another
             # driver or their pull. Outside _sensors_lock: the QEMU thread
             # takes that lock while it holds the IO-thread lock.
