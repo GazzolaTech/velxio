@@ -21,10 +21,8 @@ vi.mock('../components/simulator/SimulatorCanvas', () => ({ SimulatorCanvas: () 
 vi.mock('../components/simulator/SerialMonitor', () => ({ SerialMonitor: () => null }));
 vi.mock('../components/simulator/Oscilloscope', () => ({ Oscilloscope: () => null }));
 vi.mock('../components/layout/AppHeader', () => ({ AppHeader: () => null }));
-vi.mock('../components/layout/NewsAnnouncer', () => ({ NewsAnnouncer: () => null }));
 
 import { clearWorkspaceForStarter } from '../components/editor/NewProjectDialog';
-import { markNewsNone } from '../lib/newsGate';
 import { requestNewProject } from '../lib/newProjectRequest';
 import { EditorPage } from '../pages/EditorPage';
 import { useProjectStore } from '../store/useProjectStore';
@@ -49,7 +47,6 @@ async function closeEditor(): Promise<void> {
 }
 
 beforeEach(async () => {
-  markNewsNone();
   // The one time the editor opens it by itself is over.
   await openEditor('/es/editor');
   await closeEditor();

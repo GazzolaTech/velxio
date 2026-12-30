@@ -321,11 +321,5 @@
       "title": "Éditeur du simulateur Arduino, ESP32 et Raspberry Pi Pico",
       "body": "Placez une carte, câblez les composants, écrivez le code et lancez la simulation. Le sketch est compilé et s’exécute sur une puce émulée, avec le moniteur série et le circuit à côté."
     }
-  },
-  "news": {
-    "kicker": "Nouveautés",
-    "readMore": "En savoir plus",
-    "gotIt": "Compris",
-    "close": "Fermer"
   }
 }

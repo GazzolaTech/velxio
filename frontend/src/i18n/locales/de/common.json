@@ -321,11 +321,5 @@
       "title": "Editor des Simulators für Arduino, ESP32 und Raspberry Pi Pico",
       "body": "Platine platzieren, Bauteile verdrahten, Code schreiben und auf Ausführen klicken. Der Sketch wird kompiliert und läuft auf einem emulierten Chip, mit seriellem Monitor und Schaltung daneben."
     }
-  },
-  "news": {
-    "kicker": "Neuigkeiten",
-    "readMore": "Mehr erfahren",
-    "gotIt": "Verstanden",
-    "close": "Schließen"
   }
 }

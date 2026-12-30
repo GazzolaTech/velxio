@@ -321,11 +321,5 @@
       "title": "Editor do simulador de Arduino, ESP32 e Raspberry Pi Pico",
       "body": "Coloque uma placa, conecte os componentes, escreva o código e clique em Executar. O sketch é compilado e roda em um chip emulado, com o monitor serial e o circuito ao lado."
     }
-  },
-  "news": {
-    "kicker": "Novidades",
-    "readMore": "Saiba mais",
-    "gotIt": "Entendi",
-    "close": "Fechar"
   }
 }
