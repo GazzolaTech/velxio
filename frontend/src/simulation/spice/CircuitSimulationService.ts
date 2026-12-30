@@ -55,6 +55,9 @@ export interface SimulatorStorePort {
     /** Bumped by every bulk replacement of the canvas (useSimulatorStore's
      *  hydrationSeq): another circuit loaded. Optional for non-store ports. */
     hydrationSeq?: number;
+    /** The project's power is cut (setProjectPower): every source of the
+     *  circuit is at 0 V. Optional for non-store ports. */
+    powerCut?: boolean;
   };
   subscribe(listener: (state: unknown, prev: unknown) => void): () => void;
 }
@@ -2065,6 +2068,10 @@ export class CircuitSimulationService {
     const built = buildNetlist(input);
     const { netlist, pinNetMap, nets, voltageSources, sourcedNets, netHold, staticPads, memoryCells, nodeMemoryCells } =
       built;
+    if (state.powerCut) {
+      this.publishUnpowered(built);
+      return;
+    }
     let analysis = built.analysis;
     const padNames = new Set<string>();
     for (const b of input.boards) {
@@ -2256,6 +2263,75 @@ export class CircuitSimulationService {
       return;
     }
     this.publish(vec, undefined, false, undefined, key);
+  }
+
+  /** What was published of the circuit with its power cut; null when it has power. */
+  private unpowered: ElectricalSnapshot | null = null;
+
+  /**
+   * The circuit with its power cut. With every source at 0 V each net is at
+   * 0 V and each branch carries nothing, so there is no deck to solve: that
+   * answer goes out as it is, for the nets the canvas has now. Nothing of the
+   * powered circuit is kept: it powers up anew, its relays released and its
+   * capacitors empty.
+   */
+  private publishUnpowered(built: ReturnType<typeof buildNetlist>): void {
+    const nodeVoltages: Record<string, number> = {};
+    for (const net of this.loadedContext?.nets ?? []) nodeVoltages[net] = 0;
+    // The parts that read their pins do it by the nets of the last deck.
+    this.scheduler.publishNetVoltages?.(nodeVoltages);
+    for (const net of built.nets) nodeVoltages[net] = 0;
+    const branchCurrents: Record<string, number> = {};
+    for (const vs of built.voltageSources) branchCurrents[vs.toLowerCase()] = 0;
+    if (this.windowTimer !== null) {
+      clearTimeout(this.windowTimer);
+      this.windowTimer = null;
+    }
+    this.stopFollowing();
+    this.streaming = false;
+    this.timeline = null;
+    this.loadedContext = null;
+    this.padSources = [];
+    this.padIndex = new Map();
+    this.pwmPads = [];
+    this.solverLevels = null;
+    this.cache.clear();
+    this.mixMemo = null;
+    this.healRequests.clear();
+    this.recentLevels.clear();
+    this.healEdge = null;
+    this.step = null;
+    this.current = null;
+    this.lastTimeWaveforms = undefined;
+    this.switchMemory = new Map();
+    this.nodeMemory = new Map();
+    this.memoryCells = [];
+    this.nodeMemoryCells = [];
+    this.deckShape = null;
+    this.memoryShape = null;
+    this.contactShape = null;
+    this.unpowered = {
+      nodeVoltages,
+      branchCurrents,
+      pinNetMap: built.pinNetMap,
+      analysisMode: 'op',
+      warnings: [],
+      sourcedNets: built.sourcedNets,
+      voltageSources: built.voltageSources.map((vs) => vs.toLowerCase()),
+      netHold: built.netHold,
+      buttonNets: built.buttonNets,
+    };
+    this.electricalStore.publish(this.unpowered);
+  }
+
+  /**
+   * The power is back and nothing is solved yet: the 0 V of the cut are no
+   * level of this circuit, and a board that starts now must not read them.
+   */
+  private forgetUnpowered(): void {
+    if (!this.unpowered || this.stopped) return;
+    this.electricalStore.publish({ ...this.unpowered, nodeVoltages: {} });
+    this.unpowered = null;
   }
 
   /** Every net voltage and V-source branch current of a result, and its
@@ -2514,13 +2590,15 @@ export class CircuitSimulationService {
     const unsubscribe = this.simStore.subscribe((next, prev) => {
       const n = next as ReturnType<typeof this.simStore.getState>;
       const p = prev as ReturnType<typeof this.simStore.getState>;
+      if (p.powerCut && !n.powerCut) this.forgetUnpowered();
       if (
         n.components !== p.components ||
         n.wires !== p.wires ||
         boardsChangedForNetlist(n.boards, p.boards) ||
         // P4: a part burning out (or a Reset un-burning it) changes which
         // components are in the netlist, so re-solve to apply the open.
-        n.burntComponents !== p.burntComponents
+        n.burntComponents !== p.burntComponents ||
+        n.powerCut !== p.powerCut
       ) {
         this.circuitChangedAt = nowMs();
         void this.tick();

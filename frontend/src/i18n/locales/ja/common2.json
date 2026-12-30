@@ -208,6 +208,17 @@
       "wireInHand": "接続するにはピンを、配線を曲げるには空いている場所をタップ",
       "probeWire": "オシロスコープに追加",
       "probeNothing": "この配線には、オシロスコープで読み取れる信号がまだありません。ボードのピンに接続するか、回路を実行して電圧を計算してください。",
+      "wire": {
+        "disconnect": "配線を外す",
+        "reconnect": "配線をつなぎ直す",
+        "loose": "外れています"
+      },
+      "power": {
+        "cut": "電源を切る",
+        "restore": "電源を入れ直す",
+        "off": "電源なし",
+        "scope": "回路全体に適用されます"
+      },
       "dock": {
         "sdFiles": "SD カードのファイル: 自分のファイルをアップロード、スケッチが書いたファイルをダウンロード",
         "settings": "ボード設定",
@@ -491,6 +502,8 @@
       "jamHeavy": "重い",
       "jamStuck": "固着",
       "jamAt": "固着位置",
+      "limitNever": "反応しない",
+      "limitAlways": "押されたまま",
       "clearFaults": "故障を解除",
       "stateOpen": "開",
       "stateLocked": "施錠",
@@ -502,6 +515,11 @@
       "stateMoved": "手で移動",
       "faultHeavy": "ラッチが重い",
       "faultStuck": "{{at}} % で固着",
+      "faultOpenNever": "ABERTO 端が反応しない",
+      "faultOpenAlways": "ABERTO 端が押されたまま",
+      "faultLockedNever": "TRANCADO 端が反応しない",
+      "faultLockedAlways": "TRANCADO 端が押されたまま",
+      "faultCount": "故障の数: {{n}}",
       "mode": "モード",
       "modeTwoWay": "往復",
       "modePulse": "パルス(ばね復帰)",

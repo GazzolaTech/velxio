@@ -118,6 +118,23 @@ describe('latch runtime', () => {
     expect(view()).toMatchObject({ stalled: true, jam: 'stuck', moving: 'no' });
   });
 
+  it('puts a fault on a limit switch, by number or by name, until a Reset', () => {
+    dispatchSensorUpdate(ID, { limitOpenFault: 1 });
+    expect(view()).toMatchObject({ position: 0, limitOpen: false, limitOpenFault: 'never' });
+    expect(latchCircuitOf(ID)).toMatchObject({ limitOpen: false });
+    expect(rebuilds).toBeGreaterThan(0);
+    dispatchSensorUpdate(ID, { limitOpenFault: 'none', limitLockedFault: 'always' });
+    expect(view()).toMatchObject({ limitOpen: true, limitLocked: true, limitLockedFault: 'always' });
+
+    detach();
+    detach = attachLatch(ID);
+    expect(view().limitLockedFault).toBe('always');
+
+    useSimulatorStore.setState((s) => ({ sensorResetNonce: s.sensorResetNonce + 1 }));
+    replayProjectSensorValues(ID, { position: 0, jam: 0, jamAt: 50 });
+    expect(view()).toMatchObject({ limitLocked: false, limitLockedFault: 'none' });
+  });
+
   it('follows the hand only while the motor is off', () => {
     dispatchSensorUpdate(ID, { position: 70 });
     expect(view().position).toBe(70);

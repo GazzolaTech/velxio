@@ -167,6 +167,8 @@ export function logValueToSlider(value: number, min: number, max: number): numbe
 
 /** The motorized latch's `jam` control sends the index of one of these. */
 export const LATCH_JAMS = ['none', 'heavy', 'stuck'] as const;
+/** And `limitOpenFault` / `limitLockedFault` the index of one of these. */
+export const LATCH_LIMIT_FAULTS = ['none', 'never', 'always'] as const;
 
 export const SENSOR_CONTROLS: Record<string, SensorControlDef> = {
   // ── MPU-6050 6-axis IMU ────────────────────────────────────────────────────
@@ -652,7 +654,7 @@ export const SENSOR_CONTROLS: Record<string, SensorControlDef> = {
 
   // ── Motorized latch ───────────────────────────────────────────────────────
   // LatchControls draws these: the position it shows is the running bolt's.
-  // The jam is a fault put on during a run, never a value of the project.
+  // The faults are put on during a run, never values of the project.
   'motorized-latch': {
     title: 'Motorized Latch',
     titleKey: 'editor.latch.name',
@@ -697,8 +699,42 @@ export const SENSOR_CONTROLS: Record<string, SensorControlDef> = {
         unit: '%',
         defaultValue: 50,
       },
+      {
+        type: 'slider',
+        key: 'limitOpenFault',
+        label: 'ABERTO limit',
+        labelKey: 'editor.latch.limitOpen',
+        min: 0,
+        max: 2,
+        step: 1,
+        unit: '',
+        defaultValue: 0,
+        options: { 0: 'Normal', 1: 'Never closes', 2: 'Stuck closed' },
+        optionKeys: {
+          0: 'editor.latch.jamNone',
+          1: 'editor.latch.limitNever',
+          2: 'editor.latch.limitAlways',
+        },
+      },
+      {
+        type: 'slider',
+        key: 'limitLockedFault',
+        label: 'TRANCADO limit',
+        labelKey: 'editor.latch.limitLocked',
+        min: 0,
+        max: 2,
+        step: 1,
+        unit: '',
+        defaultValue: 0,
+        options: { 0: 'Normal', 1: 'Never closes', 2: 'Stuck closed' },
+        optionKeys: {
+          0: 'editor.latch.jamNone',
+          1: 'editor.latch.limitNever',
+          2: 'editor.latch.limitAlways',
+        },
+      },
     ],
-    defaultValues: { position: 0, jam: 0, jamAt: 50 },
+    defaultValues: { position: 0, jam: 0, jamAt: 50, limitOpenFault: 0, limitLockedFault: 0 },
   },
 };
 

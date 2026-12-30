@@ -211,6 +211,9 @@ def test_every_documented_step_is_accepted():
                 {"do": "wait", "for": {"type": "serial", "contains": "OK"}},
                 {"do": "wait", "for": {"type": "serial", "contains": "OK", "board_id": "esp32"}},
                 {"do": "wait", "for": {"type": "led", "component_id": "led1", "on": True}},
+                {"do": "wire", "wire_id": "w10", "connected": False},
+                {"do": "power", "on": True},
+                {"do": "wait", "for": {"type": "latch", "component_id": "latch1", "at": "stalled"}},
             ]
         )
         is None
@@ -241,6 +244,14 @@ def test_every_documented_step_is_accepted():
         {"do": "wait", "for": {"type": "serial", "contains": "x", "board_id": ""}},
         {"do": "wait", "for": {"type": "serial", "contains": "x", "board_id": 1}},
         {"do": "wait", "for": {"type": "led", "component_id": "l", "on": 1}},
+        {"do": "wire", "connected": False},
+        {"do": "wire", "wire_id": "w10"},
+        {"do": "wire", "wire_id": "w10", "connected": 0},
+        {"do": "power"},
+        {"do": "power", "on": "off"},
+        {"do": "wait", "for": {"type": "latch", "component_id": "latch1"}},
+        {"do": "wait", "for": {"type": "latch", "component_id": "latch1", "at": "ajar"}},
+        {"do": "wait", "for": {"type": "latch", "at": "open"}},
     ],
 )
 def test_a_bad_step_is_named_by_its_index(step):

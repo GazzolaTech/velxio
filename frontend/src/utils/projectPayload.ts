@@ -10,7 +10,7 @@ import type { ProjectSaveData } from '../services/projectService';
 import type { BoardInstance } from '../types/board';
 import type { Wire } from '../types/wire';
 import { useEditorStore, chipFileGroupId } from '../store/useEditorStore';
-import { useSimulatorStore } from '../store/useSimulatorStore';
+import { allWires, useSimulatorStore } from '../store/useSimulatorStore';
 
 /**
  * Editor groups owned by programmable custom-chips on the canvas (those whose
@@ -154,7 +154,7 @@ export function buildSavePayload(meta: SnapshotInputs = {}): ProjectSaveData {
     file_groups: fileGroups,
     code,
     components_json: JSON.stringify(sim.components),
-    wires_json: JSON.stringify(sim.wires),
+    wires_json: JSON.stringify(allWires(sim)),
     boards_json: JSON.stringify(sim.boards.map(serialisableBoard)),
     libraries_json: JSON.stringify(unionLibs),
   };
@@ -183,7 +183,7 @@ export function computeProjectStateHash(): string {
 
   // Wires/components: serialise as-is. Object key order is stable in JSON.stringify
   // when the keys are insertion-ordered (which Zustand state respects).
-  const wiresHash = (sim.wires as Wire[]).map((w) => ({
+  const wiresHash = (allWires(sim) as Wire[]).map((w) => ({
     id: w.id,
     s: [w.start.componentId, w.start.pinName],
     e: [w.end.componentId, w.end.pinName],

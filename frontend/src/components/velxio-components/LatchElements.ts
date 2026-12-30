@@ -17,6 +17,7 @@ import type { LatchView } from '../../simulation/latch/latchRuntime';
 import {
   LatchWatcher,
   isForcing,
+  latchFaults,
   latchStateKey,
   latchText,
   restingLatch,
@@ -28,6 +29,7 @@ const LEAD = '#555555';
 const COIL_LINE = '#8a5a00';
 const FAULT = '#b45309';
 const WARNING = '#fbbf24';
+const DEAD = '#b91c1c';
 
 type Pin = { name: string; x: number; y: number; number: number; signals: string[]; description?: string };
 
@@ -106,12 +108,15 @@ const warningSign = (x: number, y: number, s: number) => `
 const HAND =
   '<path d="M18 11V6a2 2 0 0 0-4 0M14 10V4a2 2 0 0 0-4 0v2M10 10.5V6a2 2 0 0 0-4 0v8M18 8a2 2 0 1 1 4 0v6a8 8 0 0 1-8 8h-2c-2.8 0-4.5-.86-5.99-2.34l-3.6-3.6a2 2 0 0 1 2.83-2.82L7 15"/>';
 
-/** A limit switch: its lever and the lamp that says whether it is pressed. */
-const limitSwitch = (x: number, pressed: boolean) => `
+/** A limit switch: its lever, the lamp that says whether it is pressed, and
+ *  the marks of a fault (a cross on the lamp of one that never closes). */
+const limitSwitch = (x: number, pressed: boolean, fault: LatchView['limitOpenFault']) => `
   <path d="M${x - 9} 56h18v7h-18z" fill="${STROKE}"/>
   <path d="M${x - 8} 56L${x + 7} ${pressed ? 54.5 : 50.5}" stroke="${STROKE}" stroke-width="1.6" stroke-linecap="round"/>
   <circle cx="${x + 16}" cy="59.5" r="4.5" fill="${pressed ? '#22c55e' : '#ffffff'}" stroke="${STROKE}" stroke-width="1"/>
-  ${pressed ? `<path d="M${x + 13.8} 59.6l1.6 1.7 3-3.4" fill="none" stroke="#06240f" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/>` : ''}`;
+  ${pressed ? `<path d="M${x + 13.8} 59.6l1.6 1.7 3-3.4" fill="none" stroke="#06240f" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/>` : ''}
+  ${fault === 'never' ? `<path d="M${x + 12} 55.5l8 8M${x + 20} 55.5l-8 8" stroke="${DEAD}" stroke-width="1.6"/>` : ''}
+  ${fault === 'always' || fault === 'never' ? warningSign(x - 14, 59.5, 8) : ''}`;
 
 function latchSvg(v: LatchView, pulse: boolean, movedByHand: boolean): string {
   const travel = 40 * (v.position / 100);
@@ -169,7 +174,7 @@ function latchSvg(v: LatchView, pulse: boolean, movedByHand: boolean): string {
     <rect x="${bolt}" y="28" width="76" height="18" rx="2" fill="#aeb6c2" stroke="${STROKE}" stroke-width="1.5"/>
     <path d="M${bolt + 3} 31.5h70" stroke="#e5e9ef" stroke-width="2"/>
     ${hatch}${arrow}
-    ${limitSwitch(64, v.limitOpen)}${limitSwitch(104, v.limitLocked)}
+    ${limitSwitch(64, v.limitOpen, v.limitOpenFault)}${limitSwitch(104, v.limitLocked, v.limitLockedFault)}
     <g font-family="sans-serif" font-size="6" fill="#333333" text-anchor="middle">${labels}</g>
     ${
       movedByHand
@@ -182,14 +187,11 @@ function latchSvg(v: LatchView, pulse: boolean, movedByHand: boolean): string {
 }
 
 /** The tags over the part while the circuit runs (DynamicComponent sets
- *  data-running): what it is doing, and the fault that is on. */
+ *  data-running): what it is doing, and the fault that is on, or how many. */
 function latchTags(v: LatchView, movedByHand: boolean): string {
+  const faults = latchFaults(v);
   const fault =
-    v.jam === 'heavy'
-      ? latchText('faultHeavy')
-      : v.jam === 'stuck'
-        ? latchText('faultStuck', { at: Math.round(v.jamAt) })
-        : '';
+    faults.length > 1 ? latchText('faultCount', { n: faults.length }) : (faults[0] ?? '');
   return `${
     fault
       ? `<span class="tag fault"><svg width="13" height="12" viewBox="-6.5 -6.5 13 12">${warningSign(0, 0, 10)}</svg>${fault}</span>`

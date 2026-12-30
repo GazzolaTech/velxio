@@ -1723,7 +1723,10 @@ export function projectSdImage(boardId: string | null, sdFiles: unknown): Uint8A
  */
 function builtInSdImage(board: BoardInstance): Uint8Array | undefined {
   if (getProBoard(board.boardKind)?.builtInSd === undefined) return undefined;
-  const { components, wires } = useSimulatorStore.getState();
+  const state = useSimulatorStore.getState();
+  const { components } = state;
+  // A card whose wires came loose is still one the user wired.
+  const wires = allWires(state);
   const isWired = (id: string) =>
     wires.some((w) => w.start.componentId === id || w.end.componentId === id);
   const loose = components.find((c) => c.metadataId === 'microsd-card' && !isWired(c.id));
@@ -2112,6 +2115,9 @@ interface SimulatorState {
   startBoard: (boardId: string) => void;
   stopBoard: (boardId: string) => void;
   resetBoard: (boardId: string) => void;
+  /** What a Reset undoes besides the program: the power is back, no wire is
+   *  loose, and the parts' live values are the project's again. */
+  endRunFaults: () => void;
 
   // ── Legacy single-board API (reads/writes activeBoardId board) ───────────
   /** @deprecated use boards[]/activeBoardId directly */
@@ -2204,8 +2210,38 @@ interface SimulatorState {
    */
   hydrationSeq: number;
 
+  // ── Power ───────────────────────────────────────────────────────────────
+  /**
+   * The project's supply is cut: no board runs, and every source of the
+   * circuit is at 0 V. A fault of the run and not of the project, so it is
+   * never saved, undone or counted as a change; Reset and a project load end
+   * it.
+   */
+  powerCut: boolean;
+  /** The boards that ran when the power was cut: they boot as it comes back. */
+  boardsWithoutPower: readonly string[];
+  /**
+   * Cut the power, or give it back. The boards that were running boot again
+   * with the firmware they have, nothing is compiled. The parts keep where
+   * they mechanically are and the serial monitors keep their text.
+   */
+  setProjectPower: (on: boolean) => void;
+
   // ── Wires ───────────────────────────────────────────────────────────────
+  /** The wires of the circuit as it is now, without the loose ones. What is
+   *  saved, drawn, moved or deleted goes by allWires() instead. */
   wires: Wire[];
+  /** Wires disconnected during a run: still the project's, not in the
+   *  circuit. A fault, as powerCut is. */
+  looseWires: Wire[];
+  /** The project's wire ids as they stood at the last disconnection, by which
+   *  allWires() puts the loose ones back in their place. */
+  wireOrder: readonly string[];
+  /**
+   * Disconnect a wire of the project from the circuit, or connect it again.
+   * False when there is no such wire, or it is a part's seat in a breadboard.
+   */
+  setWireConnected: (id: string, connected: boolean) => boolean;
   selectedWireId: string | null;
   wireInProgress: WireInProgress | null;
   addWire: (wire: Wire) => void;
@@ -2303,6 +2339,65 @@ interface SimulatorState {
   clearSerialOutput: () => void;
   clearBoardSerialOutput: (boardId: string) => void;
 }
+
+type WireLists = Pick<SimulatorState, 'wires'> &
+  Partial<Pick<SimulatorState, 'looseWires' | 'wireOrder'>>;
+
+/** By the order given: a caller without one does not push another's answer out. */
+const allWiresOf = new WeakMap<object, { wires: Wire[]; looseWires: Wire[]; all: Wire[] }>();
+const NO_ORDER: readonly string[] = [];
+
+/**
+ * Every wire of the project, the loose ones at the place they had in it: what
+ * is saved, drawn, moved and deleted. The same array while neither list
+ * changes, so it can be a selector of the store.
+ */
+export function allWires(state: WireLists): Wire[] {
+  const { wires, looseWires, wireOrder = NO_ORDER } = state;
+  if (!looseWires?.length) return wires;
+  const last = allWiresOf.get(wireOrder);
+  if (last?.wires === wires && last.looseWires === looseWires) return last.all;
+  const all = [...wires];
+  const loose = new Map(looseWires.map((w) => [w.id, w]));
+  // In order, so that a loose wire already put back holds the place of the next.
+  let at = 0;
+  for (const id of wireOrder) {
+    const wire = loose.get(id);
+    if (wire) {
+      all.splice(at++, 0, wire);
+      loose.delete(id);
+      continue;
+    }
+    const held = all.findIndex((w) => w.id === id);
+    if (held >= 0) at = held + 1;
+  }
+  all.push(...loose.values());
+  allWiresOf.set(wireOrder, { wires, looseWires, all });
+  return all;
+}
+
+/** `fn` over the wires of the circuit and the loose ones, each where it is. */
+function mapWires(s: SimulatorState, fn: (w: Wire) => Wire): Partial<SimulatorState> {
+  return {
+    wires: s.wires.map(fn),
+    ...(s.looseWires.length > 0 ? { looseWires: s.looseWires.map(fn) } : {}),
+  };
+}
+
+/** The wires `keep` holds for, of the circuit and of the loose ones. */
+function keepWires(s: SimulatorState, keep: (w: Wire) => boolean): Partial<SimulatorState> {
+  return {
+    wires: s.wires.filter(keep),
+    ...(s.looseWires.some((w) => !keep(w)) ? { looseWires: s.looseWires.filter(keep) } : {}),
+  };
+}
+
+/** A project as it loads: nothing loose, and with power. */
+const withoutRunFaults = (s: SimulatorState): Partial<SimulatorState> => ({
+  ...(s.looseWires.length > 0 ? { wires: allWires(s), looseWires: [], wireOrder: [] } : {}),
+  // The parts attach again: a display dark for want of power has it.
+  ...(s.powerCut ? { powerCut: false, boardsWithoutPower: [], hexEpoch: s.hexEpoch + 1 } : {}),
+});
 
 /**
  * What the last re-route pass of recalculateAllWirePositions produced, and
@@ -3072,6 +3167,127 @@ export const useSimulatorStore = create<SimulatorState>((set, get) => {
   const legacyPinManager = initialPm;
 
   // ── Boards on the breadboard (utils/boardSeat.ts) ────────────────────────
+  /** Cut the power of one board: what Stop does, and a cut of the project's. */
+  function switchOffBoard(boardId: string): void {
+    const board = get().boards.find((b) => b.id === boardId);
+    if (!board) return;
+
+    // Hard reset FIRST, before the engine is told to stop: clear cached pin
+    // states AND notify listeners so multiplexed displays (7-segment, LED
+    // matrix, NeoPixel) clear the frozen frame they were holding when power
+    // was cut, instead of carrying it into the next run.
+    //
+    // The order matters. Stopping the engine flips this board to
+    // running:false, and that store change makes the circuit service
+    // rebuild the netlist; its pin collection runs synchronously, so with
+    // the pads still classified as outputs the new deck keeps a V-source at
+    // each pad's last level. The same store change clears the input
+    // connector's memory, and when that solve lands it pushes the pad's own
+    // stale level back into it as an external input. On the Grove relay
+    // example that re-latched the relay after Stop and the motor ran at
+    // full speed with the board powered off. Reset first and the rebuild
+    // sees no outputs.
+    getBoardPinManager(boardId)?.hardResetPinStates();
+
+    if (isPiBoardKind(board.boardKind)) {
+      if (board.engineMode === 'instant') {
+        instantRuns.delete(boardId);
+        getInstantEngine()?.stop(boardId);
+      } else {
+        getBoardBridge(boardId)?.disconnect();
+        // Not left to the socket's close: a start that comes before it has
+        // replaced the socket, and the new guest is not booted yet.
+        set((s) => ({
+          boards: s.boards.map((b) => (b.id === boardId ? { ...b, piBooted: false } : b)),
+        }));
+      }
+      // The shim holds no process, but it may hold a chip-select from an
+      // unfinished transfer.
+      getBoardSimulator(boardId)?.stop();
+    } else if (isEsp32Kind(board.boardKind)) {
+      getEsp32Bridge(boardId)?.disconnect();
+    } else if (isStm32BoardKind(board.boardKind)) {
+      getStm32Bridge(boardId)?.disconnect();
+    } else {
+      // Stop is "cut power": pressing Run again must boot from setup()
+      // not resume mid-loop, so reset the CPU to PC=0 here. Without
+      // this the AVR keeps its program counter and the next Run picks
+      // up wherever it left off — which is fine for Pause but wrong
+      // for the physical Stop button users expect.
+      getBoardSimulator(boardId)?.reset();
+    }
+
+    set((s) => {
+      const boards = s.boards.map((b) => (b.id === boardId ? { ...b, running: false } : b));
+      const isActive = s.activeBoardId === boardId;
+      return { boards, ...(isActive ? { running: false } : {}) };
+    });
+    // A powered-off board sources nothing: rebuild the deck without its
+    // pads, whatever the stop above did or did not trigger.
+    requestElectricalResolve();
+  }
+
+  /**
+   * The project's power is back: every board that lost it boots with the
+   * firmware it has. `starting` is left to the caller.
+   */
+  function restorePower(starting?: string): void {
+    const { boardsWithoutPower } = get();
+    // The parts attach again, for a display to take power again.
+    set((s) => ({ powerCut: false, boardsWithoutPower: [], hexEpoch: s.hexEpoch + 1 }));
+    for (const id of boardsWithoutPower) {
+      const board = get().boards.find((b) => b.id === id);
+      if (!board) continue;
+      appendSimulatorNote(id, 'Power restored.');
+      if (board.languageMode === 'micropython') getEsp32Bridge(id)?.rearmMicroPythonProgram?.();
+      if (id !== starting) get().startBoard(id);
+    }
+    requestElectricalResolve();
+  }
+
+  /** No wire is loose any more. */
+  function reconnectWires(): void {
+    if (get().looseWires.length === 0) return;
+    set((s) => ({ wires: allWires(s), looseWires: [], wireOrder: [] }));
+  }
+
+  function resetSensorValues(): void {
+    // Reset interactive sensors (temperature / lux / gas sliders, etc.) back
+    // to the value the PROJECT has for them, so a restart starts from what
+    // the user configured instead of freezing on the last slider position
+    // dragged during the run, and never from the panel's generic default
+    // (a BMP280 set to 35 C read 24 C after Reset, and saving then lost the
+    // 35). Only live values are undone: properties a running part mirrored
+    // a slider into (the NTC's temperature for SPICE) go back to their
+    // project value, everything else in properties is left as it is.
+    // replayProjectSensorValues re-injects those values into the running
+    // sim (the NTC's ADC voltage, a DHT22's element) and refreshes the
+    // panel's cache; bumping sensorResetNonce remounts the open
+    // SensorControlPanel so its slider snaps back too.
+    const hasSensors = get().components.some((c) => getSensorControlForComponent(c));
+    if (hasSensors) {
+      set((s) => {
+        let changed = false;
+        const components = s.components.map((c) => {
+          if (!getSensorControlForComponent(c)) return c;
+          const properties = withoutLiveSensorValues(c);
+          liveSensorProperties.delete(c.id);
+          if (properties === c.properties) return c;
+          changed = true;
+          return { ...c, properties };
+        });
+        return {
+          ...(changed ? { components } : {}),
+          sensorResetNonce: s.sensorResetNonce + 1,
+        };
+      });
+      for (const c of get().components) {
+        const def = getSensorControlForComponent(c);
+        if (def) replayProjectSensorValues(c.id, projectSensorValues(c, def));
+      }
+    }
+  }
+
   /** A seat wire of `boardId`: a bb wire with the board on one end. */
   const isSeatWireOf = (w: Wire, boardId: string): boolean =>
     !!w.bb && (w.start.componentId === boardId || w.end.componentId === boardId);
@@ -3085,7 +3301,7 @@ export const useSimulatorStore = create<SimulatorState>((set, get) => {
       let used = cache.get(bbId);
       if (!used) {
         const bb = s.components.find((c) => c.id === bbId);
-        used = bb ? breadboardHolesInUse(bb, s.boards, s.wires, boardId) : new Set<string>();
+        used = bb ? breadboardHolesInUse(bb, s.boards, allWires(s), boardId) : new Set<string>();
         cache.set(bbId, used);
       }
       return used;
@@ -3567,7 +3783,8 @@ export const useSimulatorStore = create<SimulatorState>((set, get) => {
         const activeBoardId =
           s.activeBoardId === boardId ? (boards[0]?.id ?? null) : s.activeBoardId;
         // Remove wires connected to this board
-        const wires = s.wires.filter(
+        const wires = keepWires(
+          s,
           (w) => w.start.componentId !== boardId && w.end.componentId !== boardId,
         );
         // Reconcile the flat `running` mirror. This flag tracks the ACTIVE
@@ -3583,7 +3800,15 @@ export const useSimulatorStore = create<SimulatorState>((set, get) => {
           ? (boards.find((b) => b.id === activeBoardId) ?? null)
           : null;
         const running = nextActive ? nextActive.running : false;
-        return { boards, activeBoardId, wires, running };
+        return {
+          boards,
+          activeBoardId,
+          ...wires,
+          running,
+          ...(s.boardsWithoutPower.includes(boardId)
+            ? { boardsWithoutPower: s.boardsWithoutPower.filter((id) => id !== boardId) }
+            : {}),
+        };
       });
       // The last board of a canvas that had a program before its first one
       // leaves its files there.
@@ -4782,6 +5007,9 @@ export const useSimulatorStore = create<SimulatorState>((set, get) => {
       // through here. Non-paid web users get the prompt instead of a run.
       if (blockedByBoardGate(board.boardKind, 'run')) return;
 
+      // Run gives the power back, to the other boards that had it too.
+      if (get().powerCut) restorePower(boardId);
+
       // The notice of a crash is of the run before.
       if (get().esp32CrashBoardId === boardId) get().dismissEsp32Crash();
 
@@ -5036,58 +5264,17 @@ export const useSimulatorStore = create<SimulatorState>((set, get) => {
     },
 
     stopBoard: (boardId: string) => {
-      const board = get().boards.find((b) => b.id === boardId);
-      if (!board) return;
-
-      // Hard reset FIRST, before the engine is told to stop: clear cached pin
-      // states AND notify listeners so multiplexed displays (7-segment, LED
-      // matrix, NeoPixel) clear the frozen frame they were holding when power
-      // was cut, instead of carrying it into the next run.
-      //
-      // The order matters. Stopping the engine flips this board to
-      // running:false, and that store change makes the circuit service
-      // rebuild the netlist; its pin collection runs synchronously, so with
-      // the pads still classified as outputs the new deck keeps a V-source at
-      // each pad's last level. The same store change clears the input
-      // connector's memory, and when that solve lands it pushes the pad's own
-      // stale level back into it as an external input. On the Grove relay
-      // example that re-latched the relay after Stop and the motor ran at
-      // full speed with the board powered off. Reset first and the rebuild
-      // sees no outputs.
-      getBoardPinManager(boardId)?.hardResetPinStates();
-
-      if (isPiBoardKind(board.boardKind)) {
-        if (board.engineMode === 'instant') {
-          instantRuns.delete(boardId);
-          getInstantEngine()?.stop(boardId);
-        } else getBoardBridge(boardId)?.disconnect();
-        // The shim holds no process, but it may hold a chip-select from an
-        // unfinished transfer.
-        getBoardSimulator(boardId)?.stop();
-      } else if (isEsp32Kind(board.boardKind)) {
-        getEsp32Bridge(boardId)?.disconnect();
-      } else if (isStm32BoardKind(board.boardKind)) {
-        getStm32Bridge(boardId)?.disconnect();
-      } else {
-        // Stop is "cut power": pressing Run again must boot from setup()
-        // not resume mid-loop, so reset the CPU to PC=0 here. Without
-        // this the AVR keeps its program counter and the next Run picks
-        // up wherever it left off — which is fine for Pause but wrong
-        // for the physical Stop button users expect.
-        getBoardSimulator(boardId)?.reset();
-      }
-
-      set((s) => {
-        const boards = s.boards.map((b) => (b.id === boardId ? { ...b, running: false } : b));
-        const isActive = s.activeBoardId === boardId;
-        return { boards, ...(isActive ? { running: false } : {}) };
-      });
-      // A powered-off board sources nothing: rebuild the deck without its
-      // pads, whatever the stop above did or did not trigger.
-      requestElectricalResolve();
+      // Stopped while the power is cut, nothing boots when it comes back.
+      if (get().boardsWithoutPower.length > 0) set({ boardsWithoutPower: [] });
+      switchOffBoard(boardId);
     },
 
     resetBoard: (boardId: string) => {
+      // Reset ends the faults of the run: the power is back and no wire is loose.
+      const wasCutOff = get().boardsWithoutPower.includes(boardId);
+      if (get().powerCut) restorePower(boardId);
+      reconnectWires();
+
       const board = get().boards.find((b) => b.id === boardId);
       if (!board) return;
 
@@ -5103,11 +5290,16 @@ export const useSimulatorStore = create<SimulatorState>((set, get) => {
         // Stop the circuit has to know that first.
         getBoardPinManager(boardId)?.hardResetPinStates();
         const esp32Bridge = getEsp32Bridge(boardId);
-        if (esp32Bridge?.connected) {
+        if (esp32Bridge && (esp32Bridge.connected || wasCutOff)) {
           esp32Bridge.disconnect();
           setTimeout(() => {
             // Run was pressed meanwhile, or the board is gone or has another bridge
             if (esp32Bridge.connected || getEsp32Bridge(boardId) !== esp32Bridge) return;
+            // The power went meanwhile: it boots as it comes back.
+            if (get().powerCut) {
+              set((s) => ({ boardsWithoutPower: [...s.boardsWithoutPower, boardId] }));
+              return;
+            }
             useOscilloscopeStore.getState().boardStarted(boardId);
             noteBluetooth(board);
             esp32Bridge.connect();
@@ -5184,40 +5376,13 @@ export const useSimulatorStore = create<SimulatorState>((set, get) => {
         };
       });
 
-      // Reset interactive sensors (temperature / lux / gas sliders, etc.) back
-      // to the value the PROJECT has for them, so a restart starts from what
-      // the user configured instead of freezing on the last slider position
-      // dragged during the run, and never from the panel's generic default
-      // (a BMP280 set to 35 C read 24 C after Reset, and saving then lost the
-      // 35). Only live values are undone: properties a running part mirrored
-      // a slider into (the NTC's temperature for SPICE) go back to their
-      // project value, everything else in properties is left as it is.
-      // replayProjectSensorValues re-injects those values into the running
-      // sim (the NTC's ADC voltage, a DHT22's element) and refreshes the
-      // panel's cache; bumping sensorResetNonce remounts the open
-      // SensorControlPanel so its slider snaps back too.
-      const hasSensors = get().components.some((c) => getSensorControlForComponent(c));
-      if (hasSensors) {
-        set((s) => {
-          let changed = false;
-          const components = s.components.map((c) => {
-            if (!getSensorControlForComponent(c)) return c;
-            const properties = withoutLiveSensorValues(c);
-            liveSensorProperties.delete(c.id);
-            if (properties === c.properties) return c;
-            changed = true;
-            return { ...c, properties };
-          });
-          return {
-            ...(changed ? { components } : {}),
-            sensorResetNonce: s.sensorResetNonce + 1,
-          };
-        });
-        for (const c of get().components) {
-          const def = getSensorControlForComponent(c);
-          if (def) replayProjectSensorValues(c.id, projectSensorValues(c, def));
-        }
-      }
+      resetSensorValues();
+    },
+
+    endRunFaults: () => {
+      if (get().powerCut) restorePower();
+      reconnectWires();
+      resetSensorValues();
     },
 
     // ── Legacy single-board API ───────────────────────────────────────────
@@ -5635,6 +5800,45 @@ export const useSimulatorStore = create<SimulatorState>((set, get) => {
 
     hydrationSeq: 0,
 
+    powerCut: false,
+    boardsWithoutPower: [],
+    setProjectPower: (on) => {
+      if (on === !get().powerCut) return;
+      if (on) {
+        restorePower();
+        return;
+      }
+      const boardsWithoutPower = get()
+        .boards.filter((b) => b.running)
+        .map((b) => b.id);
+      // The parts attach again, which is where a display goes dark.
+      set((s) => ({ powerCut: true, boardsWithoutPower, hexEpoch: s.hexEpoch + 1 }));
+      for (const id of boardsWithoutPower) {
+        switchOffBoard(id);
+        appendSimulatorNote(id, 'Power cut.');
+      }
+      requestElectricalResolve();
+    },
+
+    looseWires: [],
+    wireOrder: [],
+    setWireConnected: (id, connected) => {
+      const state = get();
+      const all = allWires(state);
+      const wire = all.find((w) => w.id === id);
+      if (!wire || wire.bb) return false;
+      const loose = new Set(state.looseWires.map((w) => w.id));
+      if (loose.has(id) !== connected) return true;
+      if (connected) loose.delete(id);
+      else loose.add(id);
+      set({
+        wires: loose.size > 0 ? all.filter((w) => !loose.has(w.id)) : all,
+        looseWires: all.filter((w) => loose.has(w.id)),
+        wireOrder: loose.size > 0 ? all.map((w) => w.id) : [],
+      });
+      return true;
+    },
+
     wires: [
       // Pin 13 → resistor pin 1 (current-limiting side).
       {
@@ -5672,7 +5876,7 @@ export const useSimulatorStore = create<SimulatorState>((set, get) => {
       const seated = get().boards.filter((b) => b.seatedOn === id).map((b) => b.id);
       set((state) => ({
         components: state.components.filter((c) => c.id !== id),
-        wires: state.wires.filter((w) => w.start.componentId !== id && w.end.componentId !== id),
+        ...keepWires(state, (w) => w.start.componentId !== id && w.end.componentId !== id),
         // A part placed later under the same id is a new one, not a burnt one.
         ...(state.burntComponents.has(id)
           ? { burntComponents: new Set([...state.burntComponents].filter((b) => b !== id)) }
@@ -5864,6 +6068,7 @@ export const useSimulatorStore = create<SimulatorState>((set, get) => {
         history: [],
         historyIndex: -1,
         hydrationSeq: state.hydrationSeq + 1,
+        ...withoutRunFaults(state),
         // Parts burnt on the canvas going away stay there: the set is by id,
         // and the next project's R1 or D1 would be born open and charred
         // until a page reload (velxio/velxio-prod#257). hexEpoch re-arms the
@@ -5887,7 +6092,7 @@ export const useSimulatorStore = create<SimulatorState>((set, get) => {
 
     splitWireWithJunction: (wireId, x, y, threshold, opts) => {
       const state = get();
-      const original = state.wires.find((w) => w.id === wireId);
+      const original = allWires(state).find((w) => w.id === wireId);
       if (!original) return null;
 
       const split = computeWireSplit(original, x, y, threshold);
@@ -5920,29 +6125,48 @@ export const useSimulatorStore = create<SimulatorState>((set, get) => {
       get().pushCommand({
         description: 'Add wire junction',
         execute: () =>
-          set((s2) => ({
-            components: [...s2.components, junction],
-            wires: [
-              ...s2.wires.filter((w) => w.id !== original.id),
-              split.wireA,
-              split.wireB,
-              ...(closing ? [closing] : []),
-            ],
-            wireInProgress: closing ? null : s2.wireInProgress,
-          })),
+          set((s2) => {
+            const rest = keepWires(s2, (w) => w.id !== original.id);
+            // A loose wire is off the pin at its end (looseWire.ts), and so is
+            // the half that has that end.
+            const loose = s2.looseWires.some((w) => w.id === original.id);
+            return {
+              components: [...s2.components, junction],
+              ...rest,
+              wires: [
+                ...(rest.wires ?? []),
+                split.wireA,
+                ...(loose ? [] : [split.wireB]),
+                ...(closing ? [closing] : []),
+              ],
+              ...(loose
+                ? {
+                    looseWires: [...(rest.looseWires ?? []), split.wireB],
+                    wireOrder: [
+                      ...s2.wireOrder.filter((id) => id !== original.id),
+                      split.wireA.id,
+                      split.wireB.id,
+                    ],
+                  }
+                : {}),
+              wireInProgress: closing ? null : s2.wireInProgress,
+            };
+          }),
         undo: () =>
-          set((s2) => ({
-            components: s2.components.filter((c) => c.id !== junction.id),
-            wires: [
-              ...s2.wires.filter(
-                (w) =>
-                  w.id !== split.wireA.id &&
-                  w.id !== split.wireB.id &&
-                  (!closing || w.id !== closing.id),
-              ),
-              original,
-            ],
-          })),
+          set((s2) => {
+            const rest = keepWires(
+              s2,
+              (w) =>
+                w.id !== split.wireA.id &&
+                w.id !== split.wireB.id &&
+                (!closing || w.id !== closing.id),
+            );
+            return {
+              components: s2.components.filter((c) => c.id !== junction.id),
+              ...rest,
+              wires: [...(rest.wires ?? []), original],
+            };
+          }),
       });
 
       // The stored endpoint coords are exact by construction, but the node's
@@ -5957,19 +6181,18 @@ export const useSimulatorStore = create<SimulatorState>((set, get) => {
 
     removeWire: (wireId) =>
       set((state) => ({
-        wires: state.wires.filter((w) => w.id !== wireId),
+        ...keepWires(state, (w) => w.id !== wireId),
         selectedWireId: state.selectedWireId === wireId ? null : state.selectedWireId,
       })),
 
     updateWire: (wireId, updates) =>
-      set((state) => ({
-        wires: state.wires.map((w) => (w.id === wireId ? { ...w, ...updates } : w)),
-      })),
+      set((state) => mapWires(state, (w) => (w.id === wireId ? { ...w, ...updates } : w))),
 
     setSelectedWire: (wireId) => set({ selectedWireId: wireId }),
 
     setWires: (wires) =>
       set((state) => ({
+        ...withoutRunFaults(state),
         // Ensure every wire has waypoints (backwards-compatible with saved projects)
         wires: wires.map((w) => ({ waypoints: [], ...w })),
         // The next project's w3 is another wire under the same id: a wire
@@ -6014,7 +6237,7 @@ export const useSimulatorStore = create<SimulatorState>((set, get) => {
               { x: wip.startEndpoint.x, y: wip.startEndpoint.y },
               { x, y },
               collectComponentObstacles(state.components, [wip.startEndpoint.componentId]),
-              collectWireSegments(state.wires),
+              collectWireSegments(allWires(state)),
             );
           }
         } else {
@@ -6066,7 +6289,7 @@ export const useSimulatorStore = create<SimulatorState>((set, get) => {
             startEndpoint.componentId,
             endpoint.componentId,
           ]),
-          collectWireSegments(state.wires),
+          collectWireSegments(allWires(state)),
         );
       }
 
@@ -6124,7 +6347,7 @@ export const useSimulatorStore = create<SimulatorState>((set, get) => {
         // A board seated on a breadboard is drawn scaled about the same centre.
         const scale = !component && board ? normalizeScale(board.scale) : 1;
 
-        const updatedWires = state.wires.map((wire) => {
+        return mapWires(state, (wire) => {
           const updated = { ...wire };
           if (wire.start.componentId === componentId) {
             const pos = calculatePinPosition(
@@ -6152,7 +6375,6 @@ export const useSimulatorStore = create<SimulatorState>((set, get) => {
           }
           return updated;
         });
-        return { wires: updatedWires };
       });
     },
 
@@ -6184,6 +6406,7 @@ export const useSimulatorStore = create<SimulatorState>((set, get) => {
 
     recalculateAllWirePositions: () => {
       const state = get();
+      const all = allWires(state);
       // Wires whose two ends sit on a pin that is actually in the DOM. A
       // part that has not mounted yet resolves to its corner, and routing
       // hundreds of wires between corners (all overlapping each other) is
@@ -6192,7 +6415,7 @@ export const useSimulatorStore = create<SimulatorState>((set, get) => {
       // render. Those wires keep their stored shape until the pass that
       // runs once their part mounts.
       const pinned = new Set<string>();
-      const updatedWires = state.wires.map((wire) => {
+      const updatedWires = all.map((wire) => {
         const updated = { ...wire };
 
         // Resolve start — components have wrapper offset (6,6) on
@@ -6275,13 +6498,14 @@ export const useSimulatorStore = create<SimulatorState>((set, get) => {
       // were measured, and its leftovers bent the final routes). Without
       // them a pass depends only on the endpoints and the parts, and running
       // it again changes nothing.
+      let routedKey: string | null = null;
       if (updatedWires.some((w) => w.autoRouted && !w.bb)) {
         const rectsById = collectComponentRects(state.components);
         const key = JSON.stringify([
           updatedWires.map((w) => [w.id, w.start.x, w.start.y, w.end.x, w.end.y, pinned.has(w.id)]),
           rectsById.map(({ id, rect }) => [id, rect.x, rect.y, rect.w, rect.h]),
         ]);
-        if (lastRouted && lastRouted.wires === state.wires && lastRouted.key === key) return;
+        if (lastRouted && lastRouted.wires === all && lastRouted.key === key) return;
         const kept = new Set<string>();
         for (const w of updatedWires) {
           const basis = routedFrom.get(w.id);
@@ -6360,10 +6584,19 @@ export const useSimulatorStore = create<SimulatorState>((set, get) => {
           };
           routedFrom.set(wire.id, endsKey(updatedWires[i]));
         }
-        lastRouted = { wires: updatedWires, key };
+        routedKey = key;
       }
 
-      set({ wires: updatedWires });
+      if (state.looseWires.length === 0) {
+        set({ wires: updatedWires });
+      } else {
+        const loose = new Set(state.looseWires.map((w) => w.id));
+        set({
+          wires: updatedWires.filter((w) => !loose.has(w.id)),
+          looseWires: updatedWires.filter((w) => loose.has(w.id)),
+        });
+      }
+      if (routedKey !== null) lastRouted = { wires: allWires(get()), key: routedKey };
     },
 
     // ── Undo/redo ──────────────────────────────────────────────────────────
@@ -6443,7 +6676,8 @@ export const useSimulatorStore = create<SimulatorState>((set, get) => {
             components: s.components.filter((c) => c.id !== component.id),
             // Mirror the cascade in removeComponent so a redo→undo round
             // trip of an add-then-wired pair stays consistent.
-            wires: s.wires.filter(
+            ...keepWires(
+              s,
               (w) => w.start.componentId !== component.id && w.end.componentId !== component.id,
             ),
           }));
@@ -6481,8 +6715,9 @@ export const useSimulatorStore = create<SimulatorState>((set, get) => {
           const now = get();
           wasBurnt = now.burntComponents.has(id);
           // Capture wires that will be cascaded too — undo must restore both
-          // the component AND its wires together.
-          removedWires = now.wires.filter(
+          // the component AND its wires together (a loose one connected: a
+          // fault of the run is not in the history).
+          removedWires = allWires(now).filter(
             (w) => w.start.componentId === id || w.end.componentId === id,
           );
           // Boards plugged into a removed breadboard: undo gives back their
@@ -6499,7 +6734,7 @@ export const useSimulatorStore = create<SimulatorState>((set, get) => {
             }));
           set((s) => ({
             components: s.components.filter((c) => c.id !== id),
-            wires: s.wires.filter((w) => w.start.componentId !== id && w.end.componentId !== id),
+            ...keepWires(s, (w) => w.start.componentId !== id && w.end.componentId !== id),
             ...(wasBurnt
               ? { burntComponents: new Set([...s.burntComponents].filter((b) => b !== id)) }
               : {}),
@@ -6671,20 +6906,20 @@ export const useSimulatorStore = create<SimulatorState>((set, get) => {
         execute: () => set((s) => ({ wires: [...s.wires, wire] })),
         undo: () =>
           set((s) => ({
-            wires: s.wires.filter((w) => w.id !== wire.id),
+            ...keepWires(s, (w) => w.id !== wire.id),
             selectedWireId: s.selectedWireId === wire.id ? null : s.selectedWireId,
           })),
       });
     },
 
     recordRemoveWire: (wireId) => {
-      const removed = get().wires.find((w) => w.id === wireId);
+      const removed = allWires(get()).find((w) => w.id === wireId);
       if (!removed) return;
       get().pushCommand({
         description: 'Remove wire',
         execute: () =>
           set((s) => ({
-            wires: s.wires.filter((w) => w.id !== wireId),
+            ...keepWires(s, (w) => w.id !== wireId),
             selectedWireId: s.selectedWireId === wireId ? null : s.selectedWireId,
           })),
         undo: () => set((s) => ({ wires: [...s.wires, removed] })),
@@ -6701,13 +6936,9 @@ export const useSimulatorStore = create<SimulatorState>((set, get) => {
       get().pushCommand({
         description,
         execute: () =>
-          set((s) => ({
-            wires: s.wires.map((w) => (w.id === wireId ? { ...w, ...next } : w)),
-          })),
+          set((s) => mapWires(s, (w) => (w.id === wireId ? { ...w, ...next } : w))),
         undo: () =>
-          set((s) => ({
-            wires: s.wires.map((w) => (w.id === wireId ? { ...w, ...prev } : w)),
-          })),
+          set((s) => mapWires(s, (w) => (w.id === wireId ? { ...w, ...prev } : w))),
       });
     },
 

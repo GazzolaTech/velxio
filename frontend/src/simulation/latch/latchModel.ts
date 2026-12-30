@@ -14,6 +14,8 @@ import type { LatchCircuit } from './latchCircuit';
 
 export type LatchMode = 'two-way' | 'pulse';
 export type LatchJam = 'none' | 'heavy' | 'stuck';
+/** A limit switch that never closes, or one that stays closed. */
+export type LimitFault = 'none' | 'never' | 'always';
 
 export interface LatchParams {
   mode: LatchMode;
@@ -31,6 +33,8 @@ export interface LatchState {
   volts: number;
   jam: LatchJam;
   jamAt: number;
+  limitOpenFault: LimitFault;
+  limitLockedFault: LimitFault;
   /** How long the motor has pushed without moving, ms. */
   blockedMs: number;
 }
@@ -86,8 +90,24 @@ export function parseJam(value: unknown): LatchJam | null {
   return null;
 }
 
+/** The same for a limit switch's fault. */
+export function parseLimitFault(value: unknown): LimitFault | null {
+  if (value === 'none' || value === 0) return 'none';
+  if (value === 'never' || value === 1) return 'never';
+  if (value === 'always' || value === 2) return 'always';
+  return null;
+}
+
 export function restingState(params: LatchParams): LatchState {
-  return { position: params.initialPosition, volts: 0, jam: 'none', jamAt: 50, blockedMs: 0 };
+  return {
+    position: params.initialPosition,
+    volts: 0,
+    jam: 'none',
+    jamAt: 50,
+    limitOpenFault: 'none',
+    limitLockedFault: 'none',
+    blockedMs: 0,
+  };
 }
 
 function loadAmps(params: LatchParams, jam: LatchJam): number {
@@ -176,10 +196,14 @@ export function withVolts(state: LatchState, volts: number): LatchState {
   return { ...state, volts, blockedMs: reversed ? 0 : state.blockedMs };
 }
 
+/** What a contact is in the circuit: where the bolt puts it, or its fault does. */
+const contact = (closed: boolean, fault: LimitFault): boolean =>
+  fault === 'none' ? closed : fault === 'always';
+
 export function circuitAt(params: LatchParams, state: LatchState): LatchCircuit {
   return {
-    limitOpen: state.position <= OPEN_CLOSES_AT,
-    limitLocked: state.position >= LOCKED_CLOSES_AT,
+    limitOpen: contact(state.position <= OPEN_CLOSES_AT, state.limitOpenFault),
+    limitLocked: contact(state.position >= LOCKED_CLOSES_AT, state.limitLockedFault),
     blockOpening: atStop(state, -1),
     blockLocking: atStop(state, 1),
     loadAmps: loadAmps(params, state.jam),

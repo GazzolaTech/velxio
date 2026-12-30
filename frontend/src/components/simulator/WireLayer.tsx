@@ -1,5 +1,5 @@
 import React, { useMemo } from 'react';
-import { useSimulatorStore } from '../../store/useSimulatorStore';
+import { allWires, useSimulatorStore } from '../../store/useSimulatorStore';
 import { WireRenderer } from './WireRenderer';
 import { useResolvedTheme } from '../../hooks/useTheme';
 import { wireGaps } from '../../utils/wireCrossings';
@@ -57,7 +57,8 @@ export const WireLayer: React.FC<WireLayerProps> = ({
   onWaypointMouseDown,
   onWaypointTouchStart,
 }) => {
-  const wires = useSimulatorStore((s) => s.wires);
+  const wires = useSimulatorStore(allWires);
+  const looseWires = useSimulatorStore((s) => s.looseWires);
   const wireInProgress = useSimulatorStore((s) => s.wireInProgress);
   const selectedWireId = useSimulatorStore((s) => s.selectedWireId);
   const isTouchDevice = useIsCoarsePointer();
@@ -90,6 +91,7 @@ export const WireLayer: React.FC<WireLayerProps> = ({
           isSelected={wire.id === selectedWireId}
           isHovered={wire.id === hoveredWireId}
           gaps={gaps.get(wire.id)}
+          loose={looseWires.includes(wire)}
           overridePath={
             segmentDragPreview?.wireId === wire.id ? segmentDragPreview.overridePath : undefined
           }

@@ -33,15 +33,17 @@ import {
   motionOf,
   msToNextEvent,
   parseJam,
+  parseLimitFault,
   restingState,
   withVolts,
   type LatchJam,
   type LatchMode,
   type LatchParams,
   type LatchState,
+  type LimitFault,
 } from './latchModel';
 
-export type { LatchJam, LatchMode };
+export type { LatchJam, LatchMode, LimitFault };
 
 export interface LatchView {
   mode: LatchMode;
@@ -54,8 +56,11 @@ export interface LatchView {
   currentMa: number;
   /** Highest current since the motor was last energized. */
   peakMa: number;
+  /** The contacts as the circuit sees them, their faults included. */
   limitOpen: boolean;
   limitLocked: boolean;
+  limitOpenFault: LimitFault;
+  limitLockedFault: LimitFault;
   jam: LatchJam;
   jamAt: number;
   powered: boolean;
@@ -144,6 +149,8 @@ function viewOf(latch: Latch): LatchView {
     peakMa: latch.peakAmps * 1000,
     limitOpen: circuit.limitOpen,
     limitLocked: circuit.limitLocked,
+    limitOpenFault: state.limitOpenFault,
+    limitLockedFault: state.limitLockedFault,
     jam: state.jam,
     jamAt: state.jamAt,
     powered: Math.abs(state.volts) >= POWERED_VOLTS,
@@ -210,7 +217,7 @@ function refresh(latch: Latch): void {
   const view = viewOf(latch);
   const signature = [
     view.mode, view.moving, view.stalled, view.limitOpen, view.limitLocked,
-    view.jam, view.jamAt, view.powered, Math.round(view.currentMa / 5),
+    view.limitOpenFault, view.limitLockedFault, view.jam, view.jamAt, view.powered, Math.round(view.currentMa / 5),
     view.moving === 'no' ? view.position.toFixed(2) : '',
   ].join('|');
   if (signature !== latch.signature) {
@@ -222,6 +229,7 @@ function refresh(latch: Latch): void {
 }
 
 const JAM_CODE: Record<LatchJam, number> = { none: 0, heavy: 1, stuck: 2 };
+const FAULT_CODE: Record<LimitFault, number> = { none: 0, never: 1, always: 2 };
 
 /** What the sensor panel shows when it is opened is the latch's own state. */
 function syncPanel(latch: Latch, view: LatchView): void {
@@ -232,13 +240,15 @@ function syncPanel(latch: Latch, view: LatchView): void {
       position: Math.round(view.position),
       jam: JAM_CODE[view.jam],
       jamAt: view.jamAt,
+      limitOpenFault: FAULT_CODE[view.limitOpenFault],
+      limitLockedFault: FAULT_CODE[view.limitLockedFault],
     });
   } finally {
     syncingPanel = false;
   }
 }
 
-/** Back to the position the project has, with nothing jammed. */
+/** Back to the position the project has, with nothing jammed and no fault. */
 function restart(latch: Latch): void {
   latch.params = latchParams(latch.properties);
   latch.state = restingState(latch.params);
@@ -267,10 +277,21 @@ function onControl(latch: Latch, values: Record<string, unknown>): void {
   const jam = 'jam' in values ? parseJam(values.jam) : null;
   const jamAt = 'jamAt' in values ? Number(values.jamAt) : NaN;
   const position = 'position' in values ? Number(values.position) : NaN;
-  if (jam === null && !Number.isFinite(jamAt) && !Number.isFinite(position)) return;
+  const openFault = parseLimitFault(values.limitOpenFault);
+  const lockedFault = parseLimitFault(values.limitLockedFault);
+  if (
+    jam === null &&
+    openFault === null &&
+    lockedFault === null &&
+    !Number.isFinite(jamAt) &&
+    !Number.isFinite(position)
+  )
+    return;
   settle(latch);
   const next = { ...latch.state };
   if (jam !== null) next.jam = jam;
+  if (openFault !== null) next.limitOpenFault = openFault;
+  if (lockedFault !== null) next.limitLockedFault = lockedFault;
   if (Number.isFinite(jamAt)) next.jamAt = clampPosition(jamAt);
   // The hand does not win over a motor with voltage on it.
   if (Number.isFinite(position) && Math.abs(next.volts) < POWERED_VOLTS) {

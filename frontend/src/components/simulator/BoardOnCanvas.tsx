@@ -42,6 +42,8 @@ interface BoardOnCanvasProps {
   /** True while a wire is in progress — forwarded to PinOverlay so dense
    * boards paint every square (they're all valid wire targets). */
   wiring?: boolean;
+  /** The power of the circuit is cut: the board is drawn dimmed. */
+  unpowered?: boolean;
   onMouseDown: (e: React.MouseEvent) => void;
   onContextMenu?: (e: React.MouseEvent) => void;
   onMouseEnter?: () => void;
@@ -63,6 +65,7 @@ export const BoardOnCanvas = ({
   onMouseLeave,
   onPinClick,
   zoom = 1,
+  unpowered = false,
 }: BoardOnCanvasProps) => {
   const { id, boardKind, x, y } = board;
   // The AVR elements take one boolean for their single LED; on PWM (a Mega's
@@ -297,6 +300,24 @@ export const BoardOnCanvas = ({
           onMouseDown={(e) => {
             e.stopPropagation();
             onMouseDown(e);
+          }}
+        />
+      )}
+
+      {/* The power of the circuit is cut */}
+      {unpowered && (
+        <div
+          style={{
+            position: 'absolute',
+            left: x,
+            top: y,
+            width: size.w,
+            height: size.h,
+            borderRadius: 8,
+            background: 'var(--color-canvas-bg)',
+            opacity: 0.55,
+            pointerEvents: 'none',
+            zIndex: 1,
           }}
         />
       )}

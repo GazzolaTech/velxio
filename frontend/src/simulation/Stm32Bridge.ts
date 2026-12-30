@@ -166,6 +166,8 @@ export class Stm32Bridge {
     };
 
     socket.onmessage = (event: MessageEvent) => {
+      // What a session that is over still had on its way.
+      if (this.socket !== socket) return;
       let msg: { type: string; data: Record<string, unknown> };
       try {
         msg = JSON.parse(event.data as string);
@@ -264,11 +266,16 @@ export class Stm32Bridge {
     };
 
     socket.onclose = () => {
+      // The end of a socket that connect() already replaced says nothing of
+      // the new one: a stop and a start within the time a close takes.
+      if (this.socket && this.socket !== socket) return;
       this._connected = false;
       this.socket = null;
       this.onDisconnected?.();
     };
-    socket.onerror = () => this.onError?.('WebSocket error');
+    socket.onerror = () => {
+      if (this.socket === socket) this.onError?.('WebSocket error');
+    };
   }
 
   disconnect(): void {

@@ -208,6 +208,17 @@
       "wireInHand": "Tocca un pin per connettere o uno spazio vuoto per piegare il cavo",
       "probeWire": "Vedi all'oscilloscopio",
       "probeNothing": "Questo cavo non porta ancora un segnale che l'oscilloscopio possa leggere. Collegalo a un pin della scheda, oppure avvia il circuito perché ne venga calcolata la tensione.",
+      "wire": {
+        "disconnect": "Scollega cavo",
+        "reconnect": "Ricollega cavo",
+        "loose": "Scollegato"
+      },
+      "power": {
+        "cut": "Togli l'alimentazione",
+        "restore": "Ridai l'alimentazione",
+        "off": "Senza alimentazione",
+        "scope": "Vale per tutto il circuito"
+      },
       "dock": {
         "sdFiles": "File della scheda SD: carica i tuoi, scarica ciò che ha scritto lo sketch",
         "settings": "Impostazioni della scheda",
@@ -491,6 +502,8 @@
       "jamHeavy": "Pesante",
       "jamStuck": "Bloccato",
       "jamAt": "Si blocca a",
+      "limitNever": "Non scatta mai",
+      "limitAlways": "Bloccato premuto",
       "clearFaults": "Togli guasti",
       "stateOpen": "Aperto",
       "stateLocked": "Chiuso",
@@ -502,6 +515,11 @@
       "stateMoved": "Mosso a mano",
       "faultHeavy": "Chiavistello pesante",
       "faultStuck": "Bloccato al {{at}} %",
+      "faultOpenNever": "ABERTO non scatta mai",
+      "faultOpenAlways": "ABERTO bloccato premuto",
+      "faultLockedNever": "TRANCADO non scatta mai",
+      "faultLockedAlways": "TRANCADO bloccato premuto",
+      "faultCount": "Guasti attivi: {{n}}",
       "mode": "Modalità",
       "modeTwoWay": "Andata e ritorno",
       "modePulse": "Impulso con molla",

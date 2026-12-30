@@ -22,6 +22,7 @@
  */
 
 import {
+  allWires,
   boardScopeClockMs,
   getEsp32Bridge,
   getStm32Bridge,
@@ -33,6 +34,7 @@ import { useElectricalStore } from '../store/useElectricalStore';
 import { dipSwitchValues, DIP_SWITCH_POSITIONS } from '../simulation/benchParts';
 import { isChipPart } from '../simulation/customChips/chipBackedParts';
 import { DRV8833_ID, readDrv8833 } from '../simulation/drv8833';
+import { LOCKED_CLOSES_AT, OPEN_CLOSES_AT } from '../simulation/latch/latchModel';
 import { getLatchView } from '../simulation/latch/latchRuntime';
 import { traceDetailed } from '../simulation/PinTrace';
 import {
@@ -46,6 +48,7 @@ import {
   sliderInput,
 } from '../simulation/sensorControlConfig';
 import { isPiBoardKind, type BoardInstance } from '../types/board';
+import type { WireEndpoint } from '../types/wire';
 import { CIRCUIT_CHECK_TARGET_ID, type CompilationLog } from '../utils/compilationLogger';
 import { importVlxFile, parseVlxFile } from '../utils/vlxFile';
 import { workspaceHasWork } from '../utils/workspaceDraft';
@@ -134,8 +137,17 @@ export interface AutomationControlState {
   errors: AutomationRunError[];
 }
 
+export interface AutomationLooseWire {
+  id: string;
+  /** `component:pin` */
+  from: string;
+  to: string;
+}
+
 export interface AutomationState extends AutomationControlState {
   visible: boolean;
+  power: 'on' | 'off';
+  loose_wires: AutomationLooseWire[];
   active_board_id: string | null;
   components: AutomationComponent[];
 }
@@ -273,12 +285,18 @@ const PENDING_RUN_MS = 180_000;
 type WaitFor =
   | { type: 'display'; componentId: string; contains: string }
   | { type: 'serial'; contains: string; boardId: string | null }
-  | { type: 'led'; componentId: string; on: boolean };
+  | { type: 'led'; componentId: string; on: boolean }
+  | { type: 'latch'; componentId: string; at: LatchPlace };
+
+const LATCH_PLACES = ['open', 'locked', 'between', 'stalled'] as const;
+type LatchPlace = (typeof LATCH_PLACES)[number];
 
 type Step =
   | { do: 'press'; componentId: string; keys: string | null; holdMs: number | null; gapMs: number }
   | { do: 'set'; componentId: string; control: string; value: number }
   | { do: 'serial'; text: string; boardId: string | null }
+  | { do: 'wire'; wireId: string; connected: boolean }
+  | { do: 'power'; on: boolean }
   | { do: 'pause'; ms: number }
   | { do: 'wait'; for: WaitFor; timeoutMs: number };
 
@@ -311,6 +329,12 @@ function msParam(
   return v;
 }
 
+function boolParam(source: Record<string, unknown>, key: string): boolean {
+  const v = source[key];
+  if (typeof v !== 'boolean') throw invalid(`"${key}" must be true or false.`);
+  return v;
+}
+
 function parseWaitFor(raw: unknown): WaitFor {
   if (!isObject(raw)) throw invalid('"for" must be an object.');
   switch (raw.type) {
@@ -327,10 +351,18 @@ function parseWaitFor(raw: unknown): WaitFor {
         boardId: optionalId(raw, 'board_id'),
       };
     case 'led':
-      if (typeof raw.on !== 'boolean') throw invalid('"on" must be true or false.');
-      return { type: 'led', componentId: textParam(raw, 'component_id', 256), on: raw.on };
+      return {
+        type: 'led',
+        componentId: textParam(raw, 'component_id', 256),
+        on: boolParam(raw, 'on'),
+      };
+    case 'latch': {
+      const at = LATCH_PLACES.find((place) => place === raw.at);
+      if (!at) throw invalid('"at" must be "open", "locked", "between" or "stalled".');
+      return { type: 'latch', componentId: textParam(raw, 'component_id', 256), at };
+    }
     default:
-      throw invalid('"for.type" must be "display", "serial" or "led".');
+      throw invalid('"for.type" must be "display", "serial", "led" or "latch".');
   }
 }
 
@@ -364,6 +396,14 @@ function parseStep(raw: unknown): Step {
         text: textParam(raw, 'text', MAX_SERIAL_IN),
         boardId: optionalId(raw, 'board_id'),
       };
+    case 'wire':
+      return {
+        do: 'wire',
+        wireId: textParam(raw, 'wire_id', 256),
+        connected: boolParam(raw, 'connected'),
+      };
+    case 'power':
+      return { do: 'power', on: boolParam(raw, 'on') };
     case 'pause':
       return { do: 'pause', ms: msParam(raw, 'ms', PAUSE_MS) };
     case 'wait':
@@ -373,7 +413,7 @@ function parseStep(raw: unknown): Step {
         timeoutMs: msParam(raw, 'timeout_ms', WAIT_MS),
       };
     default:
-      throw invalid('"do" must be "press", "set", "serial", "pause" or "wait".');
+      throw invalid('"do" must be "press", "set", "serial", "wire", "power", "pause" or "wait".');
   }
 }
 
@@ -559,7 +599,8 @@ export function createAutomationCommands(options: AutomationCommandsOptions): Au
 
   /** Something runs: any board, or the solver on a canvas with none. */
   function anythingRuns(): boolean {
-    const { boards } = sim();
+    const { boards, powerCut } = sim();
+    if (powerCut) return false;
     return boards.length > 0 ? boards.some((b) => b.running) : !useElectricalStore.getState().paused;
   }
 
@@ -643,6 +684,12 @@ export function createAutomationCommands(options: AutomationCommandsOptions): Au
 
   function requireRunning(boardId: string | null): void {
     if (boardId === null ? anythingRuns() : boardOf(boardId)?.running) return;
+    if (sim().powerCut) {
+      throw new AutomationError(
+        'not_running',
+        'The power is cut. Restore it with the step {"do":"power","on":true}.',
+      );
+    }
     throw new AutomationError(
       'not_running',
       boardId === null ? 'The simulation is not running.' : `Board "${boardId}" is not running.`,
@@ -652,9 +699,15 @@ export function createAutomationCommands(options: AutomationCommandsOptions): Au
   /**
    * Lets `ms` pass on a board's own clock. A clock that goes back is a guest
    * that rebooted: what had passed still counts. Real time is the ceiling, so
-   * a guest that stands still cannot hold a key down for ever.
+   * a guest that stands still cannot hold a key down for ever. `overCut`: goes
+   * on through a power cut, in real time.
    */
-  async function guestSleep(ctx: Context, ms: number, boardId: string | null): Promise<void> {
+  async function guestSleep(
+    ctx: Context,
+    ms: number,
+    boardId: string | null,
+    overCut = false,
+  ): Promise<void> {
     const started = clock.now();
     const ceiling = Math.max(5000, ms * 10);
     let last = boardId === null ? null : host.boardClockMs(boardId);
@@ -663,9 +716,10 @@ export function createAutomationCommands(options: AutomationCommandsOptions): Au
     while (elapsed < ms) {
       await sleep(ctx, last === null ? Math.min(POLL_MS, ms - elapsed) : POLL_MS);
       requireLiveTab(boardsInPlay());
-      requireRunning(boardId);
+      const cut = overCut && sim().powerCut;
+      if (!cut) requireRunning(boardId);
       const real = clock.now();
-      const t = boardId === null ? null : host.boardClockMs(boardId);
+      const t = boardId === null || cut ? null : host.boardClockMs(boardId);
       elapsed += t === null || last === null ? real - lastReal : Math.max(0, t - last);
       last = t;
       lastReal = real;
@@ -825,6 +879,7 @@ export function createAutomationCommands(options: AutomationCommandsOptions): Au
         limit_open: latch.limitOpen,
         limit_locked: latch.limitLocked,
         jam: latch.jam,
+        limit_faults: { open: latch.limitOpenFault, locked: latch.limitLockedFault },
       };
     }
     if (c.metadataId === DRV8833_ID) {
@@ -857,9 +912,12 @@ export function createAutomationCommands(options: AutomationCommandsOptions): Au
 
   function fullState(ids: string[] | null = null, serialSince: number | null = null): AutomationState {
     const components = ids ? ids.map(componentOf) : sim().components;
+    const pad = (end: WireEndpoint) => `${end.componentId}:${end.pinName}`;
     return {
       ...controlState(serialSince),
       visible: host.isVisible(),
+      power: sim().powerCut ? 'off' : 'on',
+      loose_wires: sim().looseWires.map((w) => ({ id: w.id, from: pad(w.start), to: pad(w.end) })),
       active_board_id: sim().activeBoardId,
       components: components.map(describe),
     };
@@ -978,6 +1036,8 @@ export function createAutomationCommands(options: AutomationCommandsOptions): Au
       pendingRun = null;
       return controlState();
     };
+    // A canvas with no board has no Run to press while the solver goes on.
+    if (sim().powerCut && sim().boards.length === 0) sim().setProjectPower(true);
     if (targetRuns()) return done();
     const active = activeBoard();
     requireLiveTab(active ? [active] : []);
@@ -1046,7 +1106,9 @@ export function createAutomationCommands(options: AutomationCommandsOptions): Au
     }
     // A connected ESP32 is switched off and on again half a second later; the
     // boards that run in the tab stay stopped until the next run.
-    const restarts = getEsp32Bridge(board.id)?.connected === true;
+    const bridge = getEsp32Bridge(board.id);
+    const restarts =
+      !!bridge && (bridge.connected || sim().boardsWithoutPower.includes(board.id));
     pendingRun = null;
     host.runCommand('sim.resetBoard');
     const started = clock.now();
@@ -1263,6 +1325,17 @@ export function createAutomationCommands(options: AutomationCommandsOptions): Au
     }
   }
 
+  function setWire({ wireId, connected }: Extract<Step, { do: 'wire' }>): void {
+    if (sim().setWireConnected(wireId, connected)) return;
+    if (allWires(sim()).some((w) => w.id === wireId)) {
+      throw new AutomationError(
+        'unsupported_action',
+        `Wire "${wireId}" is a part's seat in a breadboard and cannot be disconnected.`,
+      );
+    }
+    throw new AutomationError('component_not_found', `There is no wire "${wireId}".`);
+  }
+
   function targetBoard(boardId: string | null): BoardInstance {
     const board = boardId === null ? activeBoard() : boardOf(boardId);
     if (board) return board;
@@ -1282,6 +1355,23 @@ export function createAutomationCommands(options: AutomationCommandsOptions): Au
         throw new AutomationError('unsupported_action', `Component "${c.id}" is not an LED.`);
       }
       return () => stateOf(c).on === target.on;
+    }
+    if (target.type === 'latch') {
+      if (c.metadataId !== LATCH) {
+        throw new AutomationError('unsupported_action', `Component "${c.id}" is not a latch.`);
+      }
+      const { at } = target;
+      return () => {
+        const latch = getLatchView(c.id);
+        if (!latch) return false;
+        if (at === 'stalled') return latch.stalled;
+        // Where it is, whatever a faulty limit switch says. A firmware stops
+        // the motor where the switch closes, short of the end.
+        const { position } = latch;
+        const place =
+          position <= OPEN_CLOSES_AT ? 'open' : position >= LOCKED_CLOSES_AT ? 'locked' : 'between';
+        return place === at;
+      };
     }
     if (LCD_SIZE[c.metadataId]) {
       return () =>
@@ -1306,7 +1396,8 @@ export function createAutomationCommands(options: AutomationCommandsOptions): Au
       if (now - started >= step.timeoutMs) {
         throw new AutomationError('wait_timeout', 'What the step waits for did not happen in time.');
       }
-      if (phase() !== 'stopped') aliveAt = now;
+      // The power may be cut and come back while it waits.
+      if (phase() !== 'stopped' || sim().powerCut) aliveAt = now;
       else if (now - aliveAt >= RESTART_GRACE_MS) requireRunning(null);
       requireLiveTab(boardsInPlay());
       await sleep(ctx, Math.min(POLL_MS, step.timeoutMs - (now - started)));
@@ -1340,10 +1431,16 @@ export function createAutomationCommands(options: AutomationCommandsOptions): Au
               sim().serialWriteToBoard(id, step.text);
               break;
             }
+            case 'wire':
+              setWire(step);
+              break;
+            case 'power':
+              sim().setProjectPower(step.on);
+              break;
             case 'pause': {
               const board = activeBoard();
               // With nothing running there is no guest time to count.
-              if (anythingRuns()) await guestSleep(ctx, step.ms, board?.running ? board.id : null);
+              if (anythingRuns()) await guestSleep(ctx, step.ms, board?.running ? board.id : null, true);
               else await sleep(ctx, step.ms);
               break;
             }

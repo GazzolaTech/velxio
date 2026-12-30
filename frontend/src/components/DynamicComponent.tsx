@@ -41,6 +41,7 @@ import { mountReseatPolicy } from '../utils/mountReseatPolicy';
 import { tagOwnsPointer } from '../utils/partOwnsPointer';
 import { flagProperty } from '../utils/flagProperty';
 import { elementValueOf } from '../simulation/spice/valueFields';
+import { isPowerSource } from './simulator/powerSources';
 
 // Side-effect imports: register every web component we'll create at runtime.
 // `@wokwi/elements` covers the upstream catalog; `../velxio-elements` adds
@@ -131,6 +132,8 @@ export const DynamicComponent: React.FC<DynamicComponentProps> = ({
   const hexEpoch = useSimulatorStore((s) => s.hexEpoch);
   // Runtime burnout (P4): destroyed parts render charred + a smoke badge.
   const isBurnt = useSimulatorStore((s) => s.burntComponents.has(id));
+  // A battery or a supply while the power of the project is cut.
+  const isCut = useSimulatorStore((s) => s.powerCut) && isPowerSource(metadata.id);
 
   // Track wires connected to this component so attachEvents re-runs when
   // wires are added or removed (e.g. disconnecting an LED cathode from GND).
@@ -814,7 +817,7 @@ export const DynamicComponent: React.FC<DynamicComponentProps> = ({
     <div
       className={`dynamic-component-wrapper${isBurnt ? ' velxio-burnt' : ''}${
         isSelected ? ' velxio-ants' : ''
-      }`}
+      }${isCut ? ' velxio-power-cut' : ''}`}
       style={{
         position: 'absolute',
         left: `${x}px`,

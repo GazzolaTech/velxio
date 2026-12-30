@@ -28,7 +28,7 @@ import { MANUAL_CHECK_EVENT } from './UpdateAvailableToast';
 import { dlog } from './log';
 import { triggerDownloadVlx, importVlxFile } from '../utils/vlxFile';
 import { forgetProgram } from '../utils/boardlessSketch';
-import { useSimulatorStore } from '../store/useSimulatorStore';
+import { allWires, useSimulatorStore } from '../store/useSimulatorStore';
 import { useOscilloscopeStore } from '../store/useOscilloscopeStore';
 import { useEditorStore } from '../store/useEditorStore';
 import { useProjectStore } from '../store/useProjectStore';
@@ -182,7 +182,7 @@ function newProject(): void {
   const hasWork =
     sim.boards.length > 0 ||
     sim.components.length > 0 ||
-    sim.wires.length > 0 ||
+    allWires(sim).length > 0 ||
     editor.files.some((f) => f.modified) ||
     project.currentProject !== null;
 

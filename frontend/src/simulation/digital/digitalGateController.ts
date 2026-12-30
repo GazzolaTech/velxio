@@ -23,6 +23,9 @@
  * electrical store's `paused`), every animation frame runs the network on by
  * the time the frame took, at most MAX_FRAME_S, and the LEDs show the share of
  * that time they were lit (velxio/velxio-prod#146).
+ *
+ * With the project's power cut everything it paints is dark and no clock runs;
+ * as the power comes back the network is built again, in its power-up state.
  */
 import { useSimulatorStore } from '../../store/useSimulatorStore';
 import { useElectricalStore } from '../../store/useElectricalStore';
@@ -118,12 +121,13 @@ export function mountDigitalGateEngine(): () => void {
   };
   const paint = () => {
     if (!net?.ok) return;
-    recordOutputs();
+    const dark = useSimulatorStore.getState().powerCut;
+    if (!dark) recordOutputs();
     for (const id of net.ledIds) {
       const el = document.getElementById(id) as LedEl | null;
       if (!el) continue;
       // Under a clock an LED is as bright as the share of the frame it was lit.
-      const brightness = net.hasClocks ? net.ledDuty(id) : net.readLed(id);
+      const brightness = dark ? 0 : net.hasClocks ? net.ledDuty(id) : net.readLed(id);
       // Left alone only while the element still shows it: the canvas
       // re-applies an LED's saved `value` and `brightness` when the LED is
       // edited, and a saved brightness of 1 is what an LED lit all the time
@@ -149,12 +153,13 @@ export function mountDigitalGateEngine(): () => void {
     for (const id of net.sevenSegmentIds) {
       const el = document.getElementById(id) as SevenSegmentEl | null;
       if (!el) continue;
-      const values = net.hasClocks
+      const lit = net.hasClocks
         ? net.segmentDuty(id).map((share) => (share >= SEGMENT_VISIBLE_SHARE ? 1 : 0))
         : net.readSevenSegment(id);
+      const values = dark ? lit.map(() => 0) : lit;
       const shown = Array.isArray(el.values) ? el.values : [];
       if (shown.length !== values.length || !shown.every((v, i) => (v ? 1 : 0) === values[i])) el.values = values;
-      const colon = net.readColon(id);
+      const colon = dark && net.readColon(id) !== null ? false : net.readColon(id);
       if (colon !== null && (el.colon !== true || el.colonValue !== colon)) {
         el.colon = true;
         el.colonValue = colon;
@@ -170,7 +175,7 @@ export function mountDigitalGateEngine(): () => void {
   const clockFrame = (frameMs: number) => {
     clockRaf = 0;
     if (disposed || !net?.ok || !net.hasClocks) return;
-    const paused = useElectricalStore.getState().paused;
+    const paused = useElectricalStore.getState().paused || useSimulatorStore.getState().powerCut;
     if (!paused && lastFrameMs !== null) {
       const dt = Math.min(MAX_FRAME_S, Math.max(0, (frameMs - lastFrameMs) / 1000));
       if (dt > 0) {
@@ -243,6 +248,13 @@ export function mountDigitalGateEngine(): () => void {
   // generator gets a new setting — NOT on every property change, which would
   // wipe sequential state.
   const unsub = useSimulatorStore.subscribe((n, p) => {
+    if (n.powerCut !== p.powerCut) {
+      if (n.powerCut) schedulePaint();
+      else {
+        rebuild();
+        return;
+      }
+    }
     // A board put on a canvas, or the last one taken off it, changes whose
     // circuit it is (isAllDigital) with no part or wire touched.
     if (n.components !== p.components || n.wires !== p.wires || (n.boards.length === 0) !== (p.boards.length === 0)) {

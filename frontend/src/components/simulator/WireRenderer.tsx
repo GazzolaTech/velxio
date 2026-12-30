@@ -5,9 +5,10 @@
 
 import React from 'react';
 import type { Wire } from '../../types/wire';
-import { generateOrthogonalPath } from '../../utils/wireUtils';
+import { generateOrthogonalPath, roundedPathFromPoints } from '../../utils/wireUtils';
 import { cssVar } from '../../lib/theme';
 import { wireEdge } from '../../utils/wireEdge';
+import { looseWirePoints } from './looseWire';
 
 interface WireRendererProps {
   wire: Wire;
@@ -19,6 +20,8 @@ interface WireRendererProps {
   overridePath?: string;
   /** Dashes that leave a gap where another wire passes over (utils/wireCrossings.ts). */
   gaps?: string;
+  /** Off its pin: dashed, and its end left short of the pin it belongs to. */
+  loose?: boolean;
 }
 
 export const WireRenderer: React.FC<WireRendererProps> = ({
@@ -28,13 +31,19 @@ export const WireRenderer: React.FC<WireRendererProps> = ({
   previewWaypoints,
   overridePath,
   gaps,
+  loose = false,
 }) => {
   // Breadboard seating wires are pure connectivity — the part visually
   // sits in the holes, so there is nothing to draw.
   if (wire.bb) return null;
 
   const waypoints = previewWaypoints ?? wire.waypoints;
-  const path = overridePath ?? generateOrthogonalPath(wire.start, waypoints, wire.end);
+  const loosePoints = loose ? looseWirePoints({ ...wire, waypoints }) : null;
+  const path =
+    overridePath ??
+    (loosePoints
+      ? roundedPathFromPoints(loosePoints)
+      : generateOrthogonalPath(wire.start, waypoints, wire.end));
 
   if (!path) return null;
 
@@ -48,7 +57,12 @@ export const WireRenderer: React.FC<WireRendererProps> = ({
   const strokeW = isSelected ? 4 : 3;
   const edgeW = isSelected ? 6.5 : 5;
   // Under another wire the line stops short: they cross, they do not join.
-  const cut = gaps ? ({ strokeDasharray: gaps, strokeLinecap: 'butt' } as const) : undefined;
+  const cut = loose
+    ? { strokeDasharray: '7 6' }
+    : gaps
+      ? ({ strokeDasharray: gaps, strokeLinecap: 'butt' } as const)
+      : undefined;
+  const freeEnd = loosePoints?.[loosePoints.length - 1];
 
   return (
     <g
@@ -89,7 +103,30 @@ export const WireRenderer: React.FC<WireRendererProps> = ({
         stroke={edge}
         strokeWidth="1"
       />
-      <circle cx={wire.end.x} cy={wire.end.y} r="3.5" fill={color} stroke={edge} strokeWidth="1" />
+      {freeEnd ? (
+        <>
+          {/* The bare copper of the free end, and the pin it came off */}
+          <circle
+            cx={freeEnd.x}
+            cy={freeEnd.y}
+            r="4.5"
+            fill="#d08a3c"
+            stroke="#1a1a1a"
+            strokeWidth="1.2"
+          />
+          <circle
+            cx={wire.end.x}
+            cy={wire.end.y}
+            r="7"
+            fill="none"
+            stroke={cssVar('--color-feedback-warning')}
+            strokeWidth="2"
+            strokeDasharray="3 2.5"
+          />
+        </>
+      ) : (
+        <circle cx={wire.end.x} cy={wire.end.y} r="3.5" fill={color} stroke={edge} strokeWidth="1" />
+      )}
     </g>
   );
 };

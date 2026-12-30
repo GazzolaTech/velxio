@@ -208,6 +208,17 @@
       "wireInHand": "Appuyez sur une broche pour connecter ou sur un espace vide pour couder le fil",
       "probeWire": "Ajouter à l'oscilloscope",
       "probeNothing": "Ce fil ne porte encore aucun signal que l'oscilloscope puisse lire. Reliez-le à une broche de la carte, ou lancez le circuit pour que sa tension soit calculée.",
+      "wire": {
+        "disconnect": "Débrancher le fil",
+        "reconnect": "Rebrancher le fil",
+        "loose": "Débranché"
+      },
+      "power": {
+        "cut": "Couper l'alimentation",
+        "restore": "Rétablir l'alimentation",
+        "off": "Hors tension",
+        "scope": "Pour tout le circuit"
+      },
       "dock": {
         "sdFiles": "Fichiers de la carte SD : importez les vôtres, téléchargez ce que le sketch a écrit",
         "settings": "Paramètres de la carte",
@@ -491,6 +502,8 @@
       "jamHeavy": "Dur",
       "jamStuck": "Coincé",
       "jamAt": "Coincé à",
+      "limitNever": "Ne s'actionne jamais",
+      "limitAlways": "Bloqué actionné",
       "clearFaults": "Retirer les pannes",
       "stateOpen": "Ouvert",
       "stateLocked": "Verrouillé",
@@ -502,6 +515,11 @@
       "stateMoved": "Déplacé à la main",
       "faultHeavy": "Verrou dur",
       "faultStuck": "Coincé à {{at}} %",
+      "faultOpenNever": "ABERTO ne s'actionne jamais",
+      "faultOpenAlways": "ABERTO bloqué actionné",
+      "faultLockedNever": "TRANCADO ne s'actionne jamais",
+      "faultLockedAlways": "TRANCADO bloqué actionné",
+      "faultCount": "Pannes actives : {{n}}",
       "mode": "Mode",
       "modeTwoWay": "Aller-retour",
       "modePulse": "Impulsion avec ressort",

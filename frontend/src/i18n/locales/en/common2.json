@@ -208,6 +208,17 @@
       "wireInHand": "Tap a pin to connect, or an empty spot to bend the wire",
       "probeWire": "Add to scope",
       "probeNothing": "This wire carries no signal the scope can read yet. Connect it to a board pin, or run the circuit so the solver reports a voltage for it.",
+      "wire": {
+        "disconnect": "Disconnect wire",
+        "reconnect": "Reconnect wire",
+        "loose": "Loose"
+      },
+      "power": {
+        "cut": "Cut power",
+        "restore": "Restore power",
+        "off": "No power",
+        "scope": "For the whole circuit"
+      },
       "dock": {
         "sdFiles": "SD card files: upload your own, download what the sketch wrote",
         "settings": "Board settings",
@@ -491,6 +502,8 @@
       "jamHeavy": "Heavy",
       "jamStuck": "Stuck",
       "jamAt": "Stuck at",
+      "limitNever": "Never closes",
+      "limitAlways": "Stuck closed",
       "clearFaults": "Clear faults",
       "stateOpen": "Open",
       "stateLocked": "Locked",
@@ -502,6 +515,11 @@
       "stateMoved": "Moved by hand",
       "faultHeavy": "Heavy latch",
       "faultStuck": "Stuck at {{at}} %",
+      "faultOpenNever": "ABERTO never closes",
+      "faultOpenAlways": "ABERTO stuck closed",
+      "faultLockedNever": "TRANCADO never closes",
+      "faultLockedAlways": "TRANCADO stuck closed",
+      "faultCount": "Faults on: {{n}}",
       "mode": "Mode",
       "modeTwoWay": "Two-way",
       "modePulse": "Pulse with spring",

@@ -64,6 +64,12 @@ async def simulation_websocket(websocket: WebSocket, client_id: str):
         except Exception as _send_exc:
             logger.debug('[%s] qemu_callback send failed (%s): %s', client_id, event_type, _send_exc)
 
+    async def esp32_callback(event_type: str, data: dict) -> None:
+        # A worker takes seconds to stop and flushes its serial output as it
+        # does. By then the client can have a newer session, which shows its own.
+        if manager.active_connections.get(client_id) is websocket:
+            await qemu_callback(event_type, data)
+
     def _use_lib() -> bool:
         return esp_lib_manager.is_available()
 
@@ -138,18 +144,25 @@ async def simulation_websocket(websocket: WebSocket, client_id: str):
                                 wifi_enabled, wifi_hostfwd_port, len(bus_map.get('spi') or []))
                     if lib_available:
                         await esp_lib_manager.start_instance(
-                            client_id, board, qemu_callback, firmware_b64, sensors,
+                            client_id, board, esp32_callback, firmware_b64, sensors,
                             wifi_enabled=wifi_enabled, wifi_hostfwd_port=wifi_hostfwd_port,
                             bus_map=bus_map)
                     else:
                         logger.warning('[%s] libqemu-xtensa not available — using subprocess fallback', client_id)
                         esp_qemu_manager.start_instance(
-                            client_id, board, qemu_callback, firmware_b64,
+                            client_id, board, esp32_callback, firmware_b64,
                             wifi_enabled=wifi_enabled, wifi_hostfwd_port=wifi_hostfwd_port)
                 finally:
                     esp32_qemu_access.release(client_id)
 
             elif msg_type == 'stop_esp32':
+                # This socket can have been replaced while a start of its own
+                # was still running: its stop, read only now, would take down
+                # the worker of the newer one. That start already stops
+                # whatever this one left.
+                if manager.active_connections.get(client_id) is not websocket:
+                    logger.info('[%s] stop_esp32 of an old WS session ignored', client_id)
+                    continue
                 await esp_lib_manager.stop_instance(client_id)
                 esp_qemu_manager.stop_instance(client_id)
 
