@@ -19,6 +19,7 @@ import { solveFeedsAdcPad } from '../spice/solveFedAdcPads';
 import { registerSensorUpdate, unregisterSensorUpdate } from '../SensorUpdateRegistry';
 import { LOG_SLIDER_STEPS, logSliderToValue } from '../sensorControlConfig';
 import { fontWithCgram } from './lcdCgram';
+import { backlightFollowsPower, powerIsCut } from './displayPower';
 import { RGB_LED_CHANNELS, rgbLedCommon, rgbLedSenseKey } from '../rgbLed';
 import { reportLedBurnout, reportLedFault, solvedBranchAmps, solvedLedBranch } from './ledBranch';
 import { BUZZER_SOUND_A, BUZZER_TONE_HZ, buzzerSenseSource } from '../benchParts';
@@ -1420,6 +1421,7 @@ function createLcdSimulation(cols: number, rows: number) {
       }
 
       refreshDisplay();
+      backlightFollowsPower(el);
 
       return () => {
         unsubscribers.forEach((u) => u());
@@ -1479,6 +1481,7 @@ const ili9341Simulation: PartSimulationLogic = {
     };
 
     let ctx = initCanvas();
+    if (powerIsCut()) ctx?.clearRect(0, 0, SCREEN_W, SCREEN_H);
 
     const onCanvasReady = () => {
       ctx = initCanvas();

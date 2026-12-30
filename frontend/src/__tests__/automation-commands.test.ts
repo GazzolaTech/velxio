@@ -209,6 +209,9 @@ beforeEach(() => {
     boards: [],
     activeBoardId: null,
     wires: [],
+    looseWires: [],
+    powerCut: false,
+    boardsWithoutPower: [],
     burntComponents: new Set<string>(),
   });
   useCompileLogsStore.getState().clear();
@@ -451,6 +454,7 @@ describe('set', () => {
       expect(latch!.state).toEqual({
         kind: 'latch', mode: 'two-way', position: 70, moving: 'no', stalled: false,
         current_ma: 0, peak_ma: 0, limit_open: false, limit_locked: false, jam: 'stuck',
+        limit_faults: { open: 'none', locked: 'none' },
       });
       expect(useSimulatorStore.getState().components[0]!.properties).toEqual({});
 
@@ -662,6 +666,113 @@ describe('act', () => {
     const err = await failure(act([{ do: 'press', component_id: 'btn1' }]));
     expect(err.code).toBe('tab_hidden');
     expect(told.map((t) => t.type)).toEqual(['button-press', 'button-release']);
+  });
+});
+
+describe('faults', () => {
+  const end = (componentId: string, pinName: string) => ({ componentId, pinName, x: 0, y: 0 });
+  /** An Uno runs in the tab: no socket is opened for it. */
+  function unoWithWires(): string {
+    const id = useSimulatorStore.getState().addBoard('arduino-uno', 0, 0);
+    useSimulatorStore.setState((s) => ({
+      activeBoardId: id,
+      boards: s.boards.map((b) => ({ ...b, running: true })),
+      wires: [
+        { id: 'w1', start: end(id, '13'), end: end('led1', 'A'), waypoints: [], color: 'red' },
+        { id: 'w2', start: end('x', '1'), end: end('bb1', 'a1'), waypoints: [], color: 'red', bb: true },
+      ] as never,
+    }));
+    return id;
+  }
+
+  it('disconnects a wire and says which', async () => {
+    const id = unoWithWires();
+    try {
+      const { state } = await act([{ do: 'wire', wire_id: 'w1', connected: false }]);
+      expect(state.loose_wires).toEqual([{ id: 'w1', from: `${id}:13`, to: 'led1:A' }]);
+      const wire = (wire_id: string) => act([{ do: 'wire', wire_id, connected: false }]);
+      expect((await failure(wire('w2'))).code).toBe('unsupported_action');
+      expect((await failure(wire('nope'))).code).toBe('component_not_found');
+      const back = await act([{ do: 'wire', wire_id: 'w1', connected: true }]);
+      expect(back.state.loose_wires).toEqual([]);
+    } finally {
+      useSimulatorStore.getState().removeBoard(id);
+    }
+  });
+
+  it('with the power cut refuses a key and the serial port, and a wait outlasts the cut', async () => {
+    const id = unoWithWires();
+    addPart('btn1', 'pushbutton');
+    const { setProjectPower } = useSimulatorStore.getState();
+    try {
+      const { state } = await act([{ do: 'power', on: false }]);
+      expect(state).toMatchObject({ power: 'off', phase: 'stopped' });
+      for (const step of [
+        { do: 'press', component_id: 'btn1' },
+        { do: 'serial', text: 'x' },
+      ]) {
+        const err = await failure(act([step]));
+        expect(err.code).toBe('not_running');
+        expect(err.message).toContain('power is cut');
+      }
+      const started = real;
+      let restored = false;
+      onTick = () => {
+        if (restored || real - started < 4000) return;
+        restored = true;
+        setProjectPower(true);
+      };
+      const { state: after } = await act([
+        { do: 'pause', ms: 100 },
+        { do: 'wait', for: { type: 'serial', contains: 'Power restored' }, timeout_ms: 8000 },
+      ]);
+      expect(after.power).toBe('on');
+      expect(after.boards[0]!.running).toBe(true);
+    } finally {
+      useSimulatorStore.getState().removeBoard(id);
+    }
+  });
+
+  it('a pause outlasts a cut in the middle of it, and a key press does not', async () => {
+    const id = unoWithWires();
+    addPart('btn1', 'pushbutton');
+    const { setProjectPower } = useSimulatorStore.getState();
+    const cutAt = (at: number) => () => {
+      if (real >= at && !useSimulatorStore.getState().powerCut) setProjectPower(false);
+    };
+    try {
+      onTick = cutAt(real + 100);
+      const started = real;
+      await act([{ do: 'pause', ms: 1000 }]);
+      expect(real - started).toBeGreaterThanOrEqual(1000);
+      expect(useSimulatorStore.getState().powerCut).toBe(true);
+
+      setProjectPower(true);
+      onTick = cutAt(real + 10);
+      const err = await failure(act([{ do: 'press', component_id: 'btn1', hold_ms: 500 }]));
+      expect(err.code).toBe('not_running');
+    } finally {
+      useSimulatorStore.getState().removeBoard(id);
+    }
+  });
+
+  it('waits for the latch to be somewhere', async () => {
+    setBoard('arduino-uno');
+    addPart('latch1', 'motorized-latch');
+    addPart('btn1', 'pushbutton');
+    const detach = attachLatch('latch1');
+    const waitAt = (component_id: string, at: string) =>
+      act([{ do: 'wait', for: { type: 'latch', component_id, at }, timeout_ms: 100 }]);
+    try {
+      await waitAt('latch1', 'open');
+      expect((await failure(waitAt('latch1', 'locked'))).code).toBe('wait_timeout');
+      await act([{ do: 'set', component_id: 'latch1', control: 'position', value: 50 }]);
+      await waitAt('latch1', 'between');
+      expect((await failure(waitAt('btn1', 'open'))).code).toBe('unsupported_action');
+      expect((await failure(waitAt('latch1', 'ajar'))).code).toBe('invalid_request');
+    } finally {
+      detach();
+    }
   });
 });
 

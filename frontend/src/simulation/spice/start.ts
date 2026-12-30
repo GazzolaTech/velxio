@@ -151,6 +151,14 @@ export function startSimulation(): () => void {
     }, RESOLVE_THROTTLE_MS - (now - lastResolveAt));
   });
 
+  // Run on a canvas with no board only lifts the pause, and Run gives the
+  // power back, as startBoard does for a board.
+  const unsubPower = useElectricalStore.subscribe((state, prev) => {
+    if (!prev.paused || state.paused) return;
+    const { boards, powerCut, setProjectPower } = useSimulatorStore.getState();
+    if (powerCut && boards.length === 0) setProjectPower(true);
+  });
+
   // Phase 1d #16 — debug helper. Call `__spiceDebug()` from DevTools
   // to get a snapshot of the simulation state (analysis mode, voltage
   // count, pin map, last solve time, etc.).  Useful for diagnosing
@@ -230,5 +238,6 @@ export function startSimulation(): () => void {
     unsubChipIn();
     unsubEdges();
     unsubReadBack();
+    unsubPower();
   };
 }

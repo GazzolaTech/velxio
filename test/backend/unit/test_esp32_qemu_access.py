@@ -122,6 +122,26 @@ class TestStartIsAdmitted(_RouteCase):
         lib_start.assert_not_called()
         self.assertTrue(any(m['type'] == 'error' for m in _sent(ws)))
 
+    async def test_a_replaced_session_does_not_write_to_the_new_one(self):
+        """The worker of a session that was replaced still flushes while it
+        stops: none of it belongs in the newer session's serial monitor."""
+        old, new = _make_ws([_start_message()]), _make_ws([])
+        connections = self.sim.manager.active_connections
+        self.addCleanup(connections.pop, 'me', None)
+
+        async def start(client_id, board, callback, *args, **kwargs):
+            await callback('serial_output', {'data': 'mine'})
+            connections[client_id] = new
+            await callback('serial_output', {'data': 'late'})
+
+        with patch.object(self.lib, 'is_available', return_value=True), \
+             patch.object(self.lib, 'start_instance', new=start), \
+             patch.object(self.lib, 'stop_instance', new=AsyncMock()), \
+             patch.object(self.sub, 'stop_instance'):
+            await self.sim.simulation_websocket(old, 'me')
+        self.assertEqual([m['data']['data'] for m in _sent(old)], ['mine'])
+        self.assertEqual(_sent(new), [])
+
     async def test_a_restart_by_the_same_client_is_not_counted(self):
         """Run while running restarts the same client's worker: it must not
         be refused by its own slot."""

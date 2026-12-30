@@ -24,6 +24,8 @@ export function connectResetPinsToMcu(): () => void {
 
   /** `window` is that of a solve not seen before. */
   function follow(window?: SolveWindow) {
+    // A cut of the power stops the boards; its 0 V is no one holding a reset.
+    if (useSimulatorStore.getState().powerCut) return;
     const { nodeVoltages, pinNetMap } = useElectricalStore.getState();
     for (const board of useSimulatorStore.getState().boards) {
       const { reset } = boardPinGroupFor(board.boardKind);

@@ -180,6 +180,8 @@ STEP_FIELDS = {
     "press": {"component_id", "keys", "hold_ms", "gap_ms"},
     "set": {"component_id", "control", "value"},
     "serial": {"text", "board_id"},
+    "wire": {"wire_id", "connected"},
+    "power": {"on"},
     "pause": {"ms"},
     "wait": {"for", "timeout_ms"},
 }
@@ -187,7 +189,9 @@ WAIT_FIELDS = {
     "display": {"component_id", "contains"},
     "serial": {"contains", "board_id"},
     "led": {"component_id", "on"},
+    "latch": {"component_id", "at"},
 }
+LATCH_PLACES = ("open", "locked", "between", "stalled")
 
 
 def _is_number(value: Any) -> bool:
@@ -205,6 +209,11 @@ def _check_text(source: dict[str, Any], field: str, limit: int | None = None) ->
         raise ValueError(f"'{field}' must be a non-empty string")
     if limit is not None and len(value) > limit:
         raise ValueError(f"'{field}' is limited to {limit} characters")
+
+
+def _check_bool(source: dict[str, Any], field: str) -> None:
+    if not isinstance(source.get(field), bool):
+        raise ValueError(f"'{field}' must be true or false")
 
 
 def _check_ms(source: dict[str, Any], field: str, low: int, high: int) -> None:
@@ -231,8 +240,10 @@ def _check_wait(target: Any) -> None:
     elif "board_id" in target:
         _check_text(target, "board_id")
     if kind == "led":
-        if not isinstance(target.get("on"), bool):
-            raise ValueError("'on' must be true or false")
+        _check_bool(target, "on")
+    elif kind == "latch":
+        if target.get("at") not in LATCH_PLACES:
+            raise ValueError(f"'at' must be one of: {', '.join(LATCH_PLACES)}")
     else:
         _check_text(target, "contains")
 
@@ -262,6 +273,11 @@ def _check_step(step: Any) -> None:
         _check_text(step, "text", MAX_SERIAL_CHARS)
         if "board_id" in step:
             _check_text(step, "board_id")
+    elif kind == "wire":
+        _check_text(step, "wire_id")
+        _check_bool(step, "connected")
+    elif kind == "power":
+        _check_bool(step, "on")
     elif kind == "pause":
         _check_ms(step, "ms", 0, MAX_TIMEOUT_MS)
     else:
@@ -363,6 +379,8 @@ async def sim_read(
       - boards: each with its serial output (the last 8 KB at most)
       - components: state (LCD text, LEDs, 7-segment…) and what each accepts:
         actions, keys and controls with their min/max. Use these in sim_act.
+      - power: on, or off while the project's power is cut
+      - loose_wires: the wires disconnected during the run, {id, from, to}
       - errors: from the compiler and the circuit check
 
     Graphic displays (OLED, TFT, e-paper) are listed but not readable.
@@ -386,23 +404,32 @@ async def sim_act(
             '{"do":"press","component_id":"keypad1","keys":"1234#"}; '
             '{"do":"set","component_id":"dht1","control":"temperature","value":31}; '
             '{"do":"serial","text":"status\\n","board_id":"esp32"}; '
+            '{"do":"wire","wire_id":"w10","connected":false}; '
+            '{"do":"power","on":false}; '
             '{"do":"pause","ms":200}; '
             '{"do":"wait","for":{"type":"display","component_id":"lcd1","contains":"OPEN"},"timeout_ms":5000}; '
             '{"do":"wait","for":{"type":"serial","contains":"OK","board_id":"esp32"},"timeout_ms":5000}; '
-            '{"do":"wait","for":{"type":"led","component_id":"led1","on":true},"timeout_ms":3000}. '
-            "board_id is optional: without it, the active board. hold_ms: 30 to 10000; leave it out to get 150, or 250 on a board whose emulator has no clock of its own (ESP32). gap_ms between keys: 150 by default. keys: up to 64. serial text: up to 4096 characters."
+            '{"do":"wait","for":{"type":"led","component_id":"led1","on":true},"timeout_ms":3000}; '
+            '{"do":"wait","for":{"type":"latch","component_id":"latch1","at":"open"},"timeout_ms":5000}. '
+            "board_id is optional: without it, the active board. hold_ms: 30 to 10000; leave it out to get 150, or 250 on a board whose emulator has no clock of its own (ESP32). gap_ms between keys: 150 by default. keys: up to 64. serial text: up to 4096 characters. at: open, locked, between or stalled."
         ),
     ],
     timeout_s: TimeoutS = DEFAULT_TIMEOUT_S,
 ) -> dict[str, Any]:
     """
     Operate the running simulation: press buttons and keys, move switches,
-    potentiometers and sensors, type on the serial port, and wait for a result.
+    potentiometers and sensors, type on the serial port, disconnect a wire, cut
+    the power, and wait for a result.
 
     Put an action and the wait for its effect in the SAME call: the steps run
     inside the tab, so a message that shows only briefly is not missed. A wait
     on serial searches from the start of this call. sim_read tells which
     actions and controls each component accepts.
+
+    A disconnected wire ("wire") and a power cut ("power") are faults of the
+    run: the project keeps every wire, and Reset or a load ends them. With the
+    power off, press and serial are refused; the boards that were running boot
+    again when it returns.
 
     Returns {steps, state}. The first step that fails ends the list; the error
     then carries details with failed_step (counted from 0), the steps done and

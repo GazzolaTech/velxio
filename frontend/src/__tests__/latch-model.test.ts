@@ -63,6 +63,18 @@ describe('latch mechanics', () => {
     expect(contacts(96)).toEqual([false, true]);
   });
 
+  it('a faulty contact says the same wherever the latch is, and does not stop it', () => {
+    const contacts = (position: number, patch: Partial<LatchState>) => {
+      const { limitOpen, limitLocked } = circuitAt(params, at({ position, ...patch }));
+      return [limitOpen, limitLocked];
+    };
+    expect(contacts(0, { limitOpenFault: 'never' })).toEqual([false, false]);
+    expect(contacts(100, { limitOpenFault: 'always' })).toEqual([true, true]);
+    expect(contacts(100, { limitLockedFault: 'never' })).toEqual([false, false]);
+    expect(contacts(0, { limitLockedFault: 'always' })).toEqual([true, true]);
+    expect(run(at({ volts: 6, limitLockedFault: 'always' }), 2000).state.position).toBe(100);
+  });
+
   it('has four events in a travel that ends forcing: contact, contact, stop, stall', () => {
     const { state, events } = run(at({ volts: 6 }), 2000);
     expect(events).toBe(4);

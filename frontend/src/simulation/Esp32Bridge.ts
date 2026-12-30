@@ -535,6 +535,8 @@ export class Esp32Bridge {
     };
 
     socket.onmessage = (event: MessageEvent) => {
+      // What a session that is over still had on its way.
+      if (this.socket !== socket) return;
       let msg: { type: string; data: Record<string, unknown> };
       try {
         msg = JSON.parse(event.data as string);
@@ -784,6 +786,9 @@ export class Esp32Bridge {
     };
 
     socket.onclose = (ev) => {
+      // The end of a socket that connect() already replaced says nothing of
+      // the new one: a stop and a start within the time a close takes.
+      if (this.socket && this.socket !== socket) return;
       console.log(`[Esp32Bridge:${this.boardId}] WebSocket closed (code=${ev?.code ?? '?'})`);
       this._connected = false;
       this.socket = null;
@@ -791,6 +796,7 @@ export class Esp32Bridge {
     };
 
     socket.onerror = (ev) => {
+      if (this.socket !== socket) return;
       console.error(`[Esp32Bridge:${this.boardId}] WebSocket error`, ev);
       this.onError?.('WebSocket error');
     };
@@ -1218,6 +1224,11 @@ export class Esp32Bridge {
   /** Back-compat entry point: a program with no extra files. */
   setPendingMicroPythonCode(code: string): void {
     this.setPendingMicroPythonProgram({ files: [], main: code });
+  }
+
+  /** The board boots again with the program it had: it goes up once more. */
+  rearmMicroPythonProgram(): void {
+    this.armMicroPythonSession();
   }
 
   /**

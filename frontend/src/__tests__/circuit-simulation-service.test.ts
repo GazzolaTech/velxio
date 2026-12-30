@@ -69,6 +69,7 @@ function makeSimStore(initial: {
     end: { componentId: string; pinName: string };
   }>;
   boards: Array<{ id: string; boardKind: string }>;
+  powerCut?: boolean;
 }): { port: SimulatorStorePort; set(next: Partial<typeof initial>): void } {
   let state: typeof initial = initial;
   const listeners: Array<(s: unknown, p: unknown) => void> = [];
@@ -148,6 +149,34 @@ describe('CircuitSimulationService — orchestration', () => {
     expect(fake.calls.solve.length).toBe(1);
     expect(elec.snapshots[0]?.analysisMode).toBe('op');
     expect(elec.snapshots[0]?.nodeVoltages.vcc_rail).toBeCloseTo(5);
+  });
+
+  it('with the power cut every net is at 0 V, and the circuit is solved anew when it returns', async () => {
+    const fake = new FakeSolverAdapter({ vectors: { 'v(vcc_rail)': 5 } });
+    __setSchedulerSolverFactoryForTests(() => fake);
+    const sim = makeSimStore(simpleBoardWithBoard);
+    const elec = makeElectricalStore();
+    const service = new CircuitSimulationService(
+      sim.port,
+      elec.port,
+      getMixedModeScheduler() as unknown as MixedModeSchedulerPort,
+      { collectBoardPinStates: () => ({ '5V': { type: 'digital', v: 5 } }) },
+    );
+    startTracked(service);
+    await until(() => expect(elec.snapshots.length).toBe(1));
+
+    sim.set({ powerCut: true });
+    await until(() => expect(elec.snapshots.at(-1)?.nodeVoltages.vcc_rail).toBe(0));
+    const cut = elec.snapshots.at(-1)!;
+    expect(Object.values(cut.nodeVoltages).every((v) => v === 0)).toBe(true);
+    expect(Object.values(cut.branchCurrents).every((i) => i === 0)).toBe(true);
+    expect(fake.calls.solve.length).toBe(1);
+
+    sim.set({ powerCut: false });
+    // At once: a board that starts now must not read the 0 V of the cut.
+    expect(elec.snapshots.at(-1)?.nodeVoltages).toEqual({});
+    await until(() => expect(elec.snapshots.at(-1)?.nodeVoltages.vcc_rail).toBeCloseTo(5));
+    expect(fake.calls.solve.length).toBe(2);
   });
 
   it('extracts branch currents from i(v_*) vectors', async () => {

@@ -55,6 +55,9 @@ export type EditorCommandId =
   | 'sim.run'
   | 'sim.stop'
   | 'sim.resetBoard'
+  // Cuts or restores the power of the whole circuit. Registered by the canvas
+  // while there is a run to cut it from.
+  | 'sim.power'
   // Lets an external AI agent operate the simulation open in this tab, or
   // stops it. Registered by AgentControl (not the pro project.connectAgent).
   | 'sim.agentControl'

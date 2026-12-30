@@ -208,6 +208,17 @@
       "wireInHand": "Tippen Sie auf einen Pin, um zu verbinden, oder auf eine freie Stelle, um die Leitung zu biegen",
       "probeWire": "Im Oszilloskop zeigen",
       "probeNothing": "Diese Leitung führt noch kein Signal, das das Oszilloskop lesen kann. Verbinden Sie sie mit einem Board-Pin oder starten Sie die Schaltung, damit ihre Spannung berechnet wird.",
+      "wire": {
+        "disconnect": "Leitung lösen",
+        "reconnect": "Leitung wieder verbinden",
+        "loose": "Lose"
+      },
+      "power": {
+        "cut": "Strom abschalten",
+        "restore": "Strom einschalten",
+        "off": "Kein Strom",
+        "scope": "Gilt für die ganze Schaltung"
+      },
       "dock": {
         "sdFiles": "Dateien auf der SD-Karte: eigene hochladen, vom Sketch geschriebene herunterladen",
         "settings": "Board-Einstellungen",
@@ -491,6 +502,8 @@
       "jamHeavy": "Schwergängig",
       "jamStuck": "Verklemmt",
       "jamAt": "Klemmt bei",
+      "limitNever": "Schaltet nie",
+      "limitAlways": "Klemmt betätigt",
       "clearFaults": "Fehler entfernen",
       "stateOpen": "Offen",
       "stateLocked": "Verriegelt",
@@ -502,6 +515,11 @@
       "stateMoved": "Von Hand bewegt",
       "faultHeavy": "Riegel schwergängig",
       "faultStuck": "Verklemmt bei {{at}} %",
+      "faultOpenNever": "ABERTO schaltet nie",
+      "faultOpenAlways": "ABERTO klemmt betätigt",
+      "faultLockedNever": "TRANCADO schaltet nie",
+      "faultLockedAlways": "TRANCADO klemmt betätigt",
+      "faultCount": "Aktive Fehler: {{n}}",
       "mode": "Modus",
       "modeTwoWay": "Hin und zurück",
       "modePulse": "Impuls mit Feder",

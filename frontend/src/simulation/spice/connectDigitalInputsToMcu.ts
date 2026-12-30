@@ -116,11 +116,17 @@ export function connectDigitalInputsToMcu(): () => void {
   // The pads that had edges on their way are looked at again after them.
   let later: ReturnType<typeof setTimeout> | null = null;
 
-  function injectDigitalInputs() {
-    const { nodeVoltages, pinNetMap, sourcedNets, voltageSources, netHold, buttonNets } =
-      useElectricalStore.getState();
-    const sources = new Set(voltageSources ?? []);
+  // The last circuit that was solved with power. A board that starts as the
+  // power comes back, ahead of the first solve, reads the levels it had there.
+  let powered: ReturnType<typeof useElectricalStore.getState> | null = null;
+
+  function injectDigitalInputs(from = useElectricalStore.getState()) {
     const canvas = useSimulatorStore.getState();
+    // No board runs with the power cut, and its 0 V hold no pad.
+    if (canvas.powerCut) return;
+    const { nodeVoltages, pinNetMap, sourcedNets, voltageSources, netHold, buttonNets } = from;
+    if (hasVoltages(nodeVoltages)) powered = from;
+    const sources = new Set(voltageSources ?? []);
     const { boards } = canvas;
     const solved = hasVoltages(nodeVoltages);
     const inDeck = deckDrives(boards, pinNetMap, voltageSources);
@@ -430,7 +436,8 @@ export function connectDigitalInputsToMcu(): () => void {
     forget();
     const wasRunning = new Set((prev.boards ?? []).filter((b) => b.running).map((b) => b.id));
     if (state.boards.some((b) => b.running && !wasRunning.has(b.id))) {
-      injectDigitalInputs();
+      const now = useElectricalStore.getState();
+      injectDigitalInputs(hasVoltages(now.nodeVoltages) ? now : (powered ?? now));
       forget();
     }
   });

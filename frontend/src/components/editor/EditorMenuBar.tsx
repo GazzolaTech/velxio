@@ -88,6 +88,7 @@ export const EditorMenuBar: React.FC = () => {
   const location = useLocation();
   const navigate = useNavigate();
   const currentLocale = getLocaleFromPath(location.pathname);
+  const powerCut = useSimulatorStore((s) => s.powerCut);
   const serialOpen = useSimulatorStore((s) => s.serialMonitorOpen);
   const toggleSerialMonitor = useSimulatorStore((s) => s.toggleSerialMonitor);
   const scopeOpen = useOscilloscopeStore((s) => s.open);
@@ -239,6 +240,13 @@ export const EditorMenuBar: React.FC = () => {
     { kind: 'command', id: 'sim.run', label: t('editor.menu.run', 'Run') },
     { kind: 'command', id: 'sim.stop', label: t('editor.toolbar.stop', 'Stop') },
     { kind: 'command', id: 'sim.resetBoard', label: t('editor.toolbar.reset', 'Reset') },
+    {
+      kind: 'command',
+      id: 'sim.power',
+      label: powerCut
+        ? t('editor.canvas.power.restore', 'Restore power')
+        : t('editor.canvas.power.cut', 'Cut power'),
+    },
     { kind: 'separator' },
     {
       kind: 'command',

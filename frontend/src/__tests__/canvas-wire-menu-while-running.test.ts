@@ -3,8 +3,9 @@
  * A wire's right-click menu while the simulation runs (velxio/velxio-prod#272).
  *
  * The menu did not open at all once a board was running, so "Add to scope"
- * could only be used before Run. It now opens with that item alone: nothing
- * that edits the circuit (add a node, colour, delete) while it runs.
+ * could only be used before Run. It now opens with that item and the one that
+ * lets the wire loose: nothing that edits the project (add a node, colour,
+ * delete) while it runs.
  */
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { act, createElement } from 'react';
@@ -90,11 +91,12 @@ describe("a wire's menu (#272)", () => {
     expect(menuText()).toMatch(/Add to scope/);
   });
 
-  it('running: "Add to scope" alone', async () => {
+  it('running: "Add to scope" and "Disconnect wire", nothing that edits', async () => {
     await act(async () => useSimulatorStore.getState().setRunning(true));
     const p = screenOf(250, 100);
     await act(async () => rightClick(p.x, p.y));
     expect(menuText()).toMatch(/Add to scope/);
+    expect(menuText()).toMatch(/Disconnect wire/);
     expect(menuText()).not.toMatch(/Add node here/);
     expect(useSimulatorStore.getState().wires).toHaveLength(1);
   });

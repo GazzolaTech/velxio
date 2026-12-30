@@ -33,6 +33,8 @@ export function restingLatch(initialPosition: unknown): LatchView {
     limitLocked: position >= LOCKED_AT,
     jam: 'none',
     jamAt: 50,
+    limitOpenFault: 'none',
+    limitLockedFault: 'none',
     powered: false,
   };
 }
@@ -42,6 +44,18 @@ export function restingLatch(initialPosition: unknown): LatchView {
 const holdsOpen = (v: LatchView) => v.mode === 'pulse' && v.powered && v.position <= OPEN_AT;
 
 export const isForcing = (v: LatchView): boolean => v.stalled && !holdsOpen(v);
+
+/** The faults that are on, each in a few words. */
+export function latchFaults(v: LatchView): string[] {
+  const faults: string[] = [];
+  if (v.jam === 'heavy') faults.push(latchText('faultHeavy'));
+  if (v.jam === 'stuck') faults.push(latchText('faultStuck', { at: Math.round(v.jamAt) }));
+  if (v.limitOpenFault === 'never') faults.push(latchText('faultOpenNever'));
+  if (v.limitOpenFault === 'always') faults.push(latchText('faultOpenAlways'));
+  if (v.limitLockedFault === 'never') faults.push(latchText('faultLockedNever'));
+  if (v.limitLockedFault === 'always') faults.push(latchText('faultLockedAlways'));
+  return faults;
+}
 
 /** The key, under editor.latch, of the sentence that says what it is doing. */
 export function latchStateKey(v: LatchView, movedByHand: boolean): string {

@@ -15,7 +15,7 @@
 
 import type { BoardInstance } from '../types/board';
 import { useProjectStore } from '../store/useProjectStore';
-import { useSimulatorStore } from '../store/useSimulatorStore';
+import { allWires, useSimulatorStore } from '../store/useSimulatorStore';
 import { useEditorStore } from '../store/useEditorStore';
 import { isProBoardKind } from '../lib/proBoardGate';
 import { buildVlxPayload } from './vlxFile';
@@ -32,7 +32,7 @@ const RESTORE_FLAG = 'velxio_ws_restore';
  *  So a board beyond the starter, a Pro board, or an edited file all count. */
 export function workspaceHasWork(): boolean {
   const sim = useSimulatorStore.getState();
-  if (sim.components.length > 0 || sim.wires.length > 0) return true;
+  if (sim.components.length > 0 || allWires(sim).length > 0) return true;
   if (sim.boards.length > 1) return true;
   if (sim.boards.some((b) => isProBoardKind(b.boardKind))) return true;
   return useEditorStore.getState().files.some((f) => f.modified);

@@ -4,7 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { registerEditorCommand } from '../../lib/editorCommands';
 import { publishCompileOutput } from '../../lib/intellisenseRegistry';
 import { useEditorStore, chipFileGroupId } from '../../store/useEditorStore';
-import { useSimulatorStore, piRerunScript, keepWireShapes } from '../../store/useSimulatorStore';
+import { allWires, useSimulatorStore, piRerunScript, keepWireShapes } from '../../store/useSimulatorStore';
 import { decideEngine } from '../../lib/instantEngine';
 import {
   isAbandoned,
@@ -231,6 +231,8 @@ export const EditorToolbar = ({
   // Run-All / Stop buttons (the flat `running` flag only tracks the ACTIVE
   // board, so it misreports a multi-board or non-active-board run).
   const anyBoardRunning = boards.some((b) => b.running);
+  // With the power cut no board runs, but the ones that wait for it can be stopped.
+  const boardsWaiting = useSimulatorStore((s) => s.boardsWithoutPower.length > 0);
   // Multi-board: the primary Run button runs ALL boards (the whole wired
   // project is one system — running a subset is almost never intended), with a
   // split-menu to still run just the active board. Single-board is unchanged.
@@ -1192,6 +1194,7 @@ export const EditorToolbar = ({
     // elsewhere — restart the program — while Run keeps the standard
     // disabled-while-running behaviour.
     if (activeBoard && isPiBoardKind(activeBoard.boardKind) && activeBoard.piBooted) {
+      useSimulatorStore.getState().endRunFaults();
       void piRerunScript(activeBoard.id, activeBoard.boardKind);
       setMessage(null);
       return;
@@ -1542,8 +1545,10 @@ export const EditorToolbar = ({
 
   const handleExport = async () => {
     try {
-      const { components, wires, boards, activeBoardId, boardPosition, boardType } =
-        useSimulatorStore.getState();
+      const state = useSimulatorStore.getState();
+      const { components, boards, activeBoardId, boardPosition, boardType } = state;
+      // A wire that is loose in the run is still one of the project.
+      const wires = allWires(state);
       // The board itself, not the flat legacy mirror. `boardType` only tracks
       // the active board through setActiveBoardId/setBoardType, so a project
       // hydrated straight into `boards` leaves it stale — and it reports every
@@ -2094,7 +2099,7 @@ export const EditorToolbar = ({
             {/* Stop */}
             <button
               onClick={handleStop}
-              disabled={isBoardless ? !digitalRunning : !anyBoardRunning}
+              disabled={isBoardless ? !digitalRunning : !anyBoardRunning && !boardsWaiting}
               className="tb-btn tb-btn-stop"
               title={isBoardless ? 'Freeze digital simulation' : t('editor.toolbar.stop')}
             >

@@ -160,31 +160,50 @@ Percent-encode special characters in the password (`@` is `%40`). Keep the URL i
 | `press` | `component_id`, `hold_ms` (30 to 10000; by default 150, or 250 on a board whose emulator has no clock of its own, such as the ESP32), and for a keypad `keys` (up to 64) and `gap_ms` (150 by default) |
 | `set` | `component_id`, `control`, `value` |
 | `serial` | `text` (up to 4096 characters), `board_id` |
+| `wire` | `wire_id`, `connected` |
+| `power` | `on` |
 | `pause` | `ms` |
-| `wait` | `for` (`display`, `serial` or `led`; `serial` takes an optional `board_id`), `timeout_ms` |
+| `wait` | `for` (`display`, `serial`, `led` or `latch`; `serial` takes an optional `board_id`), `timeout_ms` |
 
 A call takes up to 50 steps and stops at the first one that fails. Put an action and the wait for its effect in the same call, so a message that shows only briefly is not missed. `sim_read` lists the actions, keys and controls of each component.
 
+### Faults: a loose wire and a power cut
+
+- `{"do":"wire","wire_id":"w10","connected":false}` takes a wire out of the circuit, and `true` puts it back. An unknown id answers `component_not_found`; a part's seat in a breadboard cannot be disconnected (`unsupported_action`).
+- `{"do":"power","on":false}` cuts the power of the whole project, and `true` gives it back. It does nothing when the power is already that way. The boards that were running boot again with the firmware they have, without compiling, and the serial monitor keeps its text.
+
+With the power cut, `press` and `serial` answer `not_running`; `set`, `wire`, `power`, `pause` and `wait` go on. A two-way latch stays where it was, and in pulse mode its spring locks it.
+
+Neither fault is saved with the project. Reset and `sim_load` end both. Stop followed by Run keeps the wires loose; Run always gives the power back.
+
+`sim_read` returns `power` (`on` or `off`) and `loose_wires`, a list such as `[{"id": "w10", "from": "esp32:4", "to": "latch1:SW1"}]`.
+
+An I2C display that loses SDA or SCL loses its text, and stays blank until the firmware sets it up again.
+
 ### Motorized latch and DRV8833
 
-A motorized latch (`motorized-latch`) takes three controls in `set`. They act on the running simulation only; Reset brings back what the project has.
+A motorized latch (`motorized-latch`) takes five controls in `set`. They act on the running simulation only; Reset brings back what the project has.
 
 | Control | Values |
 |---------|--------|
 | `position` | `0` (open) to `100` (locked). Refused with `unsupported_action` while the motor is energized |
 | `jam` | `0` none, `1` heavy, `2` stuck |
 | `jamAt` | `0` to `100`: where a stuck latch stops |
+| `limitOpenFault`, `limitLockedFault` | Fault of that limit switch: `0` none, `1` never closes, `2` always closed |
 
 `sim_read` returns its state:
 
 ```json
 {
   "kind": "latch", "mode": "two-way", "position": 100, "moving": "no", "stalled": false,
-  "current_ma": 0, "peak_ma": 152.3, "limit_open": false, "limit_locked": true, "jam": "none"
+  "current_ma": 0, "peak_ma": 152.3, "limit_open": false, "limit_locked": true, "jam": "none",
+  "limit_faults": { "open": "none", "locked": "none" }
 }
 ```
 
-`mode` is `two-way` or `pulse` (the motor opens and a spring locks), and `moving` is `opening`, `locking` or `no`. `stalled` becomes true when the motor has pushed for 200 ms without moving. `peak_ma` is the highest current since the motor was last energized.
+`mode` is `two-way` or `pulse` (the motor opens and a spring locks), and `moving` is `opening`, `locking` or `no`. `stalled` becomes true when the motor has pushed for 200 ms without moving. `peak_ma` is the highest current since the motor was last energized. `limit_open` and `limit_locked` are what the circuit sees, with the fault of the switch in them.
+
+`{"type":"latch","component_id":"latch1","at":"open"}` waits for the latch to be `open`, `locked`, `between` or `stalled`. It goes by where the latch is (`open` up to 4, `locked` from 96), not by what a faulty limit switch says.
 
 A DRV8833 (`motor-driver-drv8833`) reads as `{"kind": "motor-driver", "awake": true, "bridge_a": "forward", "bridge_b": "coast", "fault": false}`, each bridge in `coast`, `forward`, `reverse` or `brake`.
 

@@ -54,6 +54,7 @@ import {
 } from './wasmI2cModels';
 import { HD44780Decoder } from '../HD44780Decoder';
 import { fontWithCgram } from './lcdCgram';
+import { powerIsCut } from './displayPower';
 import { registerSensorUpdate, unregisterSensorUpdate } from '../SensorUpdateRegistry';
 import { getSensorControl, sensorControlDefault } from '../sensorControlConfig';
 import {
@@ -458,13 +459,16 @@ class SSD1306Core {
 const panels = new WeakMap<object, SSD1306Core>();
 
 function coreFor(element: HTMLElement, glass: SSD1306Glass): SSD1306Core {
-  let core = panels.get(element);
+  // Without power the panel is dark, and starts from its reset values after.
+  const dark = powerIsCut();
+  let core = dark ? undefined : panels.get(element);
   if (!core) {
     core = new SSD1306Core();
     panels.set(element, core);
   }
   core.resetCommand();
   core.glass = ssd1306GlassOf(glass);
+  if (dark) core.syncElement(element);
   return core;
 }
 
@@ -2864,6 +2868,9 @@ PartSimulationRegistry.register('pcf8574', {
  */
 const LCD_BACKPACK_PORT = 0xf7;
 
+/** The LCDs left dark by a power cut. */
+const unlitLcds = new WeakSet<object>();
+
 /**
  * Build a part attach function for an LCD with an I2C backpack.  The
  * same logic applies to LCD1602 (16×2) and LCD2004 (20×4); only the
@@ -2904,7 +2911,15 @@ function makeI2cLcdAttach(cols: number, rows: number) {
     }
     const blankGrid = new Uint8Array(cols * rows).fill(0x20);
     el.characters = blankGrid;
-    if (el.backlight === undefined) el.backlight = true;
+    if (powerIsCut()) {
+      el.backlight = false;
+      el.cursor = false;
+      el.blink = false;
+      unlitLcds.add(el);
+    } else if (unlitLcds.delete(el) || el.backlight === undefined) {
+      // At power-up the expander's released P3 turns the transistor on.
+      el.backlight = true;
+    }
 
     const decoder = new HD44780Decoder({ cols, rows });
     decoder.onCharsChange = (chars) => {

@@ -33,7 +33,7 @@ import type { BoardInstance } from '../types/board';
 import type { Component } from '../types/component';
 import type { Wire } from '../types/wire';
 import { useEditorStore, chipFileGroupId } from '../store/useEditorStore';
-import { useSimulatorStore } from '../store/useSimulatorStore';
+import { allWires, useSimulatorStore } from '../store/useSimulatorStore';
 import { useProjectStore } from '../store/useProjectStore';
 
 const VLX_FORMAT = 'velxio-project';
@@ -141,7 +141,7 @@ export function buildVlxPayload(opts: { name?: string } = {}): VlxPayload {
     fileGroups,
     ...(Object.keys(folderGroups).length ? { folderGroups } : {}),
     components: sim.components,
-    wires: sim.wires,
+    wires: allWires(sim),
     activeBoardId: sim.activeBoardId,
   };
 }

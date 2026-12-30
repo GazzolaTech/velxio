@@ -208,6 +208,17 @@
       "wireInHand": "Toque em um pino para conectar ou em um espaço vazio para dobrar o fio",
       "probeWire": "Ver no osciloscópio",
       "probeNothing": "Este fio ainda não leva nenhum sinal que o osciloscópio possa ler. Conecte-o a um pino da placa ou execute o circuito para que a tensão dele seja calculada.",
+      "wire": {
+        "disconnect": "Soltar fio",
+        "reconnect": "Religar fio",
+        "loose": "Solto"
+      },
+      "power": {
+        "cut": "Cortar energia",
+        "restore": "Religar energia",
+        "off": "Sem energia",
+        "scope": "Vale para o circuito todo"
+      },
       "dock": {
         "sdFiles": "Arquivos do cartão SD: envie os seus, baixe o que o sketch escreveu",
         "settings": "Configurações da placa",
@@ -491,6 +502,8 @@
       "jamHeavy": "Pesado",
       "jamStuck": "Emperrado",
       "jamAt": "Emperra em",
+      "limitNever": "Nunca aciona",
+      "limitAlways": "Preso acionado",
       "clearFaults": "Tirar falhas",
       "stateOpen": "Aberto",
       "stateLocked": "Trancado",
@@ -502,6 +515,11 @@
       "stateMoved": "Movido à mão",
       "faultHeavy": "Trinco pesado",
       "faultStuck": "Emperrado em {{at}} %",
+      "faultOpenNever": "ABERTO nunca aciona",
+      "faultOpenAlways": "ABERTO preso acionado",
+      "faultLockedNever": "TRANCADO nunca aciona",
+      "faultLockedAlways": "TRANCADO preso acionado",
+      "faultCount": "Falhas ligadas: {{n}}",
       "mode": "Modo",
       "modeTwoWay": "Gira e volta",
       "modePulse": "Pulso com mola",
