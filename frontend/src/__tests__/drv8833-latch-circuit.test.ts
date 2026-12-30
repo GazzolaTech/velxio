@@ -10,6 +10,7 @@ import { buildNetlist } from '../simulation/spice/NetlistBuilder';
 import { isHandSwitch } from '../simulation/spice/componentToSpice';
 import { readDrv8833 } from '../simulation/drv8833';
 import { setLatchCircuit } from '../simulation/latch/latchCircuit';
+import { runNetlist } from '../simulation/spice/runNetlist';
 import { solveInput } from './helpers/solveInput';
 import type { PinSourceState } from '../simulation/spice/types';
 
@@ -163,6 +164,95 @@ describe('the latch motor in the circuit', () => {
     expect(v('drv-1:VCC')).toBeGreaterThan(2.2);
     expect(v('drv-1:VCC')).toBeLessThan(2.8);
     expect(motor).toBeGreaterThan(0);
+  });
+
+  it('runs and stalls on four AA cells in series, and turns round in load', TIMEOUT, async () => {
+    const cells = [1, 2, 3, 4].map((n): Comp => ({ id: `aa${n}`, metadataId: 'battery-aa', properties: {} }));
+    const links: Link[] = [
+      ['aa1:+', 'drv-1:VCC'], ['aa1:−', 'aa2:+'], ['aa2:−', 'aa3:+'], ['aa3:−', 'aa4:+'],
+      ['aa4:−', `${UNO}:GND`], ['drv-1:GND', `${UNO}:GND`], ...LOGIC, ...MOTOR,
+    ];
+    const pack = 4 * 0.15;
+    const stalled = 6 / (7.5 + 0.2 + 0.16 + pack);
+    const at = (initialPosition: number) => [DRIVER, ...cells, latch({ initialPosition })];
+
+    const running = await solve(at(50), links, FORWARD);
+    near(running.motor, 0.15);
+    near(running.v('drv-1:VCC'), 6 - 0.15 * pack);
+    // The other way right after, mid-travel, then into the stop, then off it.
+    near(-(await solve(at(50), links, REVERSE)).motor, 0.15);
+    const jammed = await solve(at(100), links, FORWARD);
+    near(jammed.motor, stalled);
+    near(jammed.v('drv-1:VCC'), 6 - stalled * pack);
+    near(-(await solve(at(100), links, REVERSE)).motor, 0.15);
+  });
+
+  it('turns round within a run, against the stop and off it', TIMEOUT, async () => {
+    // A square wave on IN1 and its inverse, from the supply, on IN2: the
+    // bridge goes from forward to reverse with the motor's current flowing.
+    const { netlist } = buildNetlist(
+      inputOf([DRIVER, supply(6), latch({ initialPosition: 100 })], canvas, FORWARD),
+    );
+    const deck = netlist
+      .replace(/^(V_arduino_uno_7 \S+ 0) DC 5$/m, '$1 PULSE(5 0 1m 1u 1u 1m 2m)')
+      .replace(/^(V_arduino_uno_8 \S+ 0) DC 0$/m, '$1 PULSE(0 5 1m 1u 1u 1m 2m)')
+      .replace(/^\.op$/m, '.tran 10u 4m');
+    expect(deck.match(/PULSE/g)).toHaveLength(2);
+    const run = await runNetlist(deck);
+    expect(run.warnings.join('\n')).not.toMatch(/too small|failed|abort/i);
+    const time = run.vec('time') as number[];
+    const amps = run.vec('i(v_latch-1_mot)') as number[];
+    const when = (t: number) => amps[time.findIndex((x) => x >= t)]!;
+    expect(time[time.length - 1]).toBeCloseTo(4e-3, 6);
+    const stalled = 6 / (7.5 + 0.2 + 0.16);
+    near(when(0.5e-3), stalled);
+    near(-when(1.5e-3), 0.15);
+    near(when(2.5e-3), stalled);
+    near(-when(3.5e-3), 0.15);
+  });
+
+  it('follows a chopped input, turning and stopped', TIMEOUT, async () => {
+    for (const [initialPosition, wanted] of [[50, 0.15], [100, 6 / 7.86]] as const) {
+      const { netlist } = buildNetlist(
+        inputOf([DRIVER, supply(6), latch({ initialPosition })], canvas, FORWARD),
+      );
+      const deck = netlist
+        .replace(/^(V_arduino_uno_7 \S+ 0) DC 5$/m, '$1 PULSE(0 5 0 1u 1u 0.5m 1m)')
+        .replace(/^\.op$/m, '.tran 5u 3m');
+      expect(deck).toContain('PULSE');
+      const run = await runNetlist(deck);
+      expect(run.warnings.join('\n')).not.toMatch(/too small|failed|abort/i);
+      const time = run.vec('time') as number[];
+      const amps = run.vec('i(v_latch-1_mot)') as number[];
+      const when = (t: number) => amps[time.findIndex((x) => x >= t)]!;
+      near(when(1.25e-3), wanted);
+      expect(Math.abs(when(1.75e-3))).toBeLessThan(1e-3);
+      near(when(2.25e-3), wanted);
+      expect(Math.abs(when(2.75e-3))).toBeLessThan(1e-3);
+    }
+  });
+
+  it('has a solution at every supply around the lockout, stiff or weak', { timeout: 90_000 }, async () => {
+    for (const ohms of [0.05, 1, 10]) {
+      for (const [initialPosition, pins, sign] of [
+        [50, FORWARD, 1], [50, REVERSE, -1], [100, FORWARD, 1], [0, REVERSE, -1],
+      ] as const) {
+        let last = 0;
+        for (const volts of [2.3, 2.5, 2.6, 2.65, 2.7, 2.8, 3, 3.3, 3.6]) {
+          const { v, motor } = await solve(
+            [DRIVER, supply(volts), R('weak', String(ohms)), latch({ initialPosition })],
+            [['ps:+', 'weak:1'], ['weak:2', 'drv-1:VCC'], ...POWER.slice(1), ...LOGIC, ...MOTOR],
+            pins,
+          );
+          const amps = sign * motor;
+          expect(amps).toBeGreaterThanOrEqual(last - 1e-4);
+          if (volts < 2.6) expect(amps).toBeLessThan(1e-4);
+          else expect(v('drv-1:VCC')).toBeGreaterThan(2.59);
+          last = amps;
+        }
+        expect(last).toBeGreaterThan(0.09);
+      }
+    }
   });
 
   it('also runs behind an L293D and straight on a supply', TIMEOUT, async () => {

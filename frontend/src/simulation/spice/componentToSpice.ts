@@ -57,6 +57,8 @@ import {
   DRV8833_LIMIT_A,
   DRV8833_LOW_OHMS,
   DRV8833_SLEEP_VT,
+  DRV8833_SW_OHMS,
+  DRV8833_UVLO_A_PER_V,
   DRV8833_UVLO_V,
 } from '../drv8833';
 import { latchCircuitOf } from '../latch/latchCircuit';
@@ -1777,12 +1779,25 @@ const MAPPERS: Record<string, Mapper> = {
   //   low:  the other one (reverse and brake)
   // so both inputs low, or EEP low, leave the bridge high-impedance.
   //
-  // A switch is a conductance as a current source, I = Imax*tanh(G*on*V/Imax):
-  // its on-resistance up to amps, and the chip's current limit after, with no
-  // corner. `on` leaves 1 along a slope around the undervoltage point, so a
-  // weak battery that a motor pulls down there has a solution (the chip itself
-  // hiccups); an S card, on or off, would have none. The diodes are the FETs'
-  // body diodes, which take a load's current past either rail.
+  // Each switch is
+  //   VCC --S-- a --B-- b --R-- OUT        (OUT ... GND for the low one)
+  // the S card on or off by the inputs, R its on-resistance, and B the chip's
+  // current limit, a voltage that is 0 until the current through R reaches the
+  // limit and then takes whatever the load leaves. The limit is written as a
+  // voltage of the current on purpose. As a current of the voltage,
+  // I = Imax*tanh(V/(R*Imax)), it is flat past the knee: an output that starts
+  // at 0 V under a 6 V supply sits there, Newton has no slope to follow, and
+  // ngspice gives the whole deck up ("Timestep too small"). As a voltage it
+  // only gets steeper away from its solution.
+  //
+  // Undervoltage is a second limit, g*(VCC - 2.6 V), so a weak battery that a
+  // motor pulls down there has a solution (the chip itself hiccups); an S card
+  // on the supply, on or off, would have none. That line is not held at 0
+  // under 2.6 V, for the same reason as above: a flat there leaves Newton
+  // jumping from one side of the lockout to the other. The `min` with 1 Mohm
+  // of the current is what the switch is under it, open. Only current out of
+  // the supply or into the ground is cut; the other way the diodes, the FETs'
+  // body diodes, conduct anyway.
   //
   // Open inputs read LOW: each has a pull-down inside (150 kohm, 500 kohm on
   // EEP). ULT is nFAULT, an open drain that sinks while a switch is at its
@@ -1804,16 +1819,28 @@ const MAPPERS: Record<string, Mapper> = {
     };
     const high = (net: string | null, vt: number): string => (net ? `u(${rel(net)}-${vt})` : '0');
     const eep = high(pull('EEP', '500k'), DRV8833_SLEEP_VT);
-    const on = `${id}_on`;
+    const uvlo = `${id}_uv`;
     if (vcc && vcc !== gnd) {
       cards.push(
-        `B_${on} ${on} 0 V = ${eep}*${stepAt(rel(vcc), DRV8833_UVLO_V)}`,
+        `B_${uvlo} ${uvlo} 0 V = ${DRV8833_UVLO_A_PER_V}*(${rel(vcc)}-${DRV8833_UVLO_V})`,
         `R_${id}_iq ${vcc} ${gnd} 1Meg`,
       );
     }
-    const flow = (ohms: number, ctl: string, volts: string): string =>
-      `${DRV8833_LIMIT_A}*tanh(V(${ctl})*(${volts})/${round3(ohms * DRV8833_LIMIT_A)})`;
     const flows: string[] = [];
+    /** One switch of an output, from `from` to `to`, closed while `closed` is 1. */
+    const fet = (name: string, from: string, to: string, closed: string, ohms: number): void => {
+      const sense = round3(ohms - DRV8833_SW_OHMS);
+      const amps = `(V(${name}_b)-${netVolts(to)})/${sense}`;
+      cards.push(
+        `B_${name}_c ${name}_c 0 V = ${closed}`,
+        `S_${name} ${from} ${name}_a ${name}_c 0 DRV8833_SW`,
+        `B_${name} ${name}_a ${name}_b V = ` +
+          `10000*(max(${amps}-${DRV8833_LIMIT_A}, 0) - max(-${amps}-${DRV8833_LIMIT_A}, 0))` +
+          ` + min(100*max(${amps}-V(${uvlo}), 0), 1000000*max(${amps}, 0))`,
+        `R_${name} ${name}_b ${to} ${sense}`,
+      );
+      flows.push(`abs(${amps})`);
+    };
     for (const { inputs, outputs } of DRV8833_BRIDGES) {
       const [x, y] = inputs.map((pin) => high(pull(pin, '150k'), DRV8833_IN_VT)) as [string, string];
       outputs.forEach((pin, k) => {
@@ -1823,19 +1850,12 @@ const MAPPERS: Record<string, Mapper> = {
         cards.push(`R_${id}_${pin} ${out} ${gnd} 10Meg`);
         if (!vcc || vcc === gnd) return;
         const [own, other] = k === 0 ? [x, y] : [y, x];
-        const hs = `${id}_${pin}_hs`;
-        const ls = `${id}_${pin}_ls`;
-        const up = flow(DRV8833_HIGH_OHMS, hs, `${netVolts(vcc)}-${netVolts(out)}`);
-        const down = flow(DRV8833_LOW_OHMS, ls, rel(out));
+        fet(`${id}_${pin}_hs`, vcc, out, `${eep}*${own}*(1-${other})`, DRV8833_HIGH_OHMS);
+        fet(`${id}_${pin}_ls`, out, gnd, `${eep}*${other}`, DRV8833_LOW_OHMS);
         cards.push(
-          `B_${hs} ${hs} 0 V = V(${on})*${own}*(1-${other})`,
-          `B_${ls} ${ls} 0 V = V(${on})*${other}`,
-          `B_${id}_${pin}_up ${vcc} ${out} I = ${up}`,
-          `B_${id}_${pin}_dn ${out} ${gnd} I = ${down}`,
           `D_${id}_${pin}_h ${out} ${vcc} DRV8833_BODY`,
           `D_${id}_${pin}_l ${gnd} ${out} DRV8833_BODY`,
         );
-        flows.push(`abs(${up})`, `abs(${down})`);
       });
     }
     const ult = netLookup('ULT');
@@ -1845,25 +1865,34 @@ const MAPPERS: Record<string, Mapper> = {
         const most = flows.reduce((a, b) => `max(${a}, ${b})`);
         cards.push(
           `B_${id}_flt ${id}_flt 0 V = ${stepAt(most, DRV8833_FAULT_A)}`,
-          `B_${id}_ult ${ult} ${gnd} I = 0.02*V(${id}_flt)*tanh(${rel(ult)}/0.1)`,
+          `S_${id}_ult ${ult} ${gnd} ${id}_flt 0 DRV8833_OD`,
         );
       }
     }
     if (cards.length === 0) return null;
-    return { cards, modelsUsed: new Set(['.model DRV8833_BODY D(Is=1e-10 N=1 Rs=0.05)']) };
+    return {
+      cards,
+      modelsUsed: new Set([
+        '.model DRV8833_BODY D(Is=1e-10 N=1 Rs=0.05)',
+        `.model DRV8833_SW SW(Vt=0.5 Vh=0.1 Ron=${DRV8833_SW_OHMS} Roff=1G)`,
+        // nFAULT: under 0.5 V at 5 mA.
+        '.model DRV8833_OD SW(Vt=0.5 Vh=0.1 Ron=50 Roff=1G)',
+      ]),
+    };
   },
 
   // ── Motorized latch: a DC motor and the two contacts at its ends ─────────
   // The mechanics (simulation/latch) say what the motor is at the moment, by
   // direction, and rebuild the deck when that changes:
-  //   turning: I = Irun*tanh(V/(Irun*R)), the winding up to the running
-  //            current and that current from there on; the voltage left over is
-  //            the back-EMF
-  //   stopped: V/R, the winding alone
-  // One curve per sign of the voltage, both with slope 1/R at zero, so they
-  // join smoothly and the current only grows with the voltage: whatever
-  // drives the motor, there is one operating point. The large resistor in
-  // parallel is the slope the saturated part keeps.
+  //   turning: the winding's R up to the running current, and from there on a
+  //            back-EMF that takes the rest of the voltage
+  //   stopped: the winding alone
+  // The back-EMF is a voltage of the current, 0 up to Irun and steep after it,
+  // and not the current of the voltage it amounts to, which is flat there and
+  // leaves the solver no slope to follow (see the DRV8833). It only grows with
+  // the current: whatever drives the motor, there is one operating point. The
+  // winding is in two halves so that no pin sits on the B source, which the
+  // deck would take for a supply.
   //
   // The contacts close to GND. They are no hand switch: they carry nothing a
   // person does, and the button queue would hold back the firmware's cut-off.
@@ -1880,21 +1909,20 @@ const MAPPERS: Record<string, Mapper> = {
       if (circuit.blockOpening && circuit.blockLocking) {
         cards.push(`R_${comp.id}_mot ${mid} ${minus} ${R}`);
       } else {
-        const v = `(${netVolts(plus)}-${netVolts(minus)})`;
-        const shunt = 500 * R;
-        // The shunt's share at the rated voltage comes out of the source's.
-        const run = Math.max(circuit.loadAmps / 2, circuit.loadAmps - params.ratedVolts / shunt);
+        const slope = 500 * R;
+        // What the slope adds at the rated voltage comes out of the running current.
+        const run = Math.max(circuit.loadAmps / 2, circuit.loadAmps - params.ratedVolts / slope);
         const amps = spiceNumber(run);
-        const knee = spiceNumber(run * R);
-        const side = (part: string, blocked: boolean): string =>
-          blocked ? `${part}/${R}` : `${amps}*tanh(${part}/${knee})`;
-        const current =
-          circuit.blockOpening || circuit.blockLocking
-            ? `${side(`max(${v}, 0)`, circuit.blockLocking)} + ${side(`min(${v}, 0)`, circuit.blockOpening)}`
-            : `${amps}*tanh(${v}/${knee})`;
+        const i = `i(V_${comp.id}_mot)`;
+        const emf = [
+          ...(circuit.blockLocking ? [] : [`max(${i}-${amps}, 0)`]),
+          ...(circuit.blockOpening ? [] : [`min(${i}+${amps}, 0)`]),
+        ].join(' + ');
+        const half = spiceNumber(R / 2);
         cards.push(
-          `R_${comp.id}_mot ${mid} ${minus} ${shunt}`,
-          `B_${comp.id}_mot ${mid} ${minus} I = ${current}`,
+          `R_${comp.id}_mot ${mid} ${mid}_a ${half}`,
+          `B_${comp.id}_mot ${mid}_a ${mid}_b V = ${slope}*(${emf})`,
+          `R_${comp.id}_mot2 ${mid}_b ${minus} ${half}`,
         );
       }
     }

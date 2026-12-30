@@ -19,12 +19,21 @@ export const DRV8833_IN_VT = 1.35;
 export const DRV8833_SLEEP_VT = 1.5;
 /** Under this supply the outputs are off (UVLO). */
 export const DRV8833_UVLO_V = 2.6;
+/** What a switch passes per volt of supply above it, up to its limit. */
+export const DRV8833_UVLO_A_PER_V = 10;
 /** Typical on-resistance of each switch at 5 V and 25 C. */
 export const DRV8833_HIGH_OHMS = 0.2;
 export const DRV8833_LOW_OHMS = 0.16;
+/** The part of it that the S card of the mapper stands for. */
+export const DRV8833_SW_OHMS = 0.01;
 /** The most a switch passes, and the current nFAULT tells of (3.3 A typical). */
 export const DRV8833_LIMIT_A = 3.6;
 export const DRV8833_FAULT_A = 3.3;
+
+/** The most a switch passes with `vm` volts of supply. */
+export function drv8833LimitAt(vm: number): number {
+  return Math.min(Math.max(DRV8833_UVLO_A_PER_V * (vm - DRV8833_UVLO_V), 0), DRV8833_LIMIT_A);
+}
 
 export interface Drv8833Bridge {
   name: 'a' | 'b';
@@ -85,7 +94,7 @@ export function readDrv8833(componentId: string, solved: Solved): Drv8833State {
         const high = mode === (k === 0 ? 'forward' : 'reverse');
         const drop = high ? vm - level(pin) : level(pin);
         const wanted = Math.abs(drop) / (high ? DRV8833_HIGH_OHMS : DRV8833_LOW_OHMS);
-        if (DRV8833_LIMIT_A * Math.tanh(wanted / DRV8833_LIMIT_A) > DRV8833_FAULT_A) fault = true;
+        if (Math.min(wanted, drv8833LimitAt(vm)) > DRV8833_FAULT_A) fault = true;
       });
     });
   }
