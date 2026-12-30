@@ -7,10 +7,14 @@
  *  - SimulatorCanvas.tsx     (decides whether to show the panel on click)
  */
 
+import type { TFunction } from 'i18next';
+
 export interface SliderControl {
   type: 'slider';
   key: string;
   label: string;
+  /** Translation key for `label`, which stays as the text to fall back on. */
+  labelKey?: string;
   min: number;
   max: number;
   step: number;
@@ -35,23 +39,39 @@ export interface SliderControl {
    *  checkbox; one whose formatValue names both positions is a choice between
    *  those two names. See sliderInput(). */
   options?: Record<number, string>;
+  /** Translation keys for `options`, by the same value. */
+  optionKeys?: Record<number, string>;
 }
 
 export interface ButtonControl {
   type: 'button';
   key: string;
   label: string;
+  labelKey?: string;
 }
 
 export type SensorControl = SliderControl | ButtonControl;
 
 export interface SensorControlDef {
   title: string;
+  /** Translation key for the part's name, on its panel and property dialog. */
+  titleKey?: string;
   controls: SensorControl[];
   defaultValues: Record<string, number | boolean>;
 }
 
 // ─── Helpers ─────────────────────────────────────────────────────────────────
+
+/** A control's label in the app's language; English when it has no key. */
+export const controlLabel = (t: TFunction, ctrl: SensorControl): string =>
+  ctrl.labelKey ? t(ctrl.labelKey, { defaultValue: ctrl.label }) : ctrl.label;
+
+/** The name of one of a choice's values, in the app's language. */
+export function optionLabel(t: TFunction, ctrl: SliderControl, value: number): string {
+  const label = ctrl.options?.[value] ?? String(value);
+  const key = ctrl.optionKeys?.[value];
+  return key ? t(key, { defaultValue: label }) : label;
+}
 
 /** How a slider is edited: a range, an on/off switch, or a choice of names. */
 export type SliderInput =
@@ -144,6 +164,9 @@ export function logValueToSlider(value: number, min: number, max: number): numbe
 }
 
 // ─── Sensor Control Definitions ──────────────────────────────────────────────
+
+/** The motorized latch's `jam` control sends the index of one of these. */
+export const LATCH_JAMS = ['none', 'heavy', 'stuck'] as const;
 
 export const SENSOR_CONTROLS: Record<string, SensorControlDef> = {
   // ── MPU-6050 6-axis IMU ────────────────────────────────────────────────────
@@ -625,6 +648,57 @@ export const SENSOR_CONTROLS: Record<string, SensorControlDef> = {
       },
     ],
     defaultValues: { xAxis: 0, yAxis: 0 },
+  },
+
+  // ── Motorized latch ───────────────────────────────────────────────────────
+  // LatchControls draws these: the position it shows is the running bolt's.
+  // The jam is a fault put on during a run, never a value of the project.
+  'motorized-latch': {
+    title: 'Motorized Latch',
+    titleKey: 'editor.latch.name',
+    controls: [
+      {
+        type: 'slider',
+        key: 'position',
+        propertyKey: 'initialPosition',
+        label: 'Position',
+        labelKey: 'editor.latch.position',
+        min: 0,
+        max: 100,
+        step: 1,
+        unit: '%',
+        defaultValue: 0,
+      },
+      {
+        type: 'slider',
+        key: 'jam',
+        label: 'Latch',
+        labelKey: 'editor.latch.jam',
+        min: 0,
+        max: 2,
+        step: 1,
+        unit: '',
+        defaultValue: 0,
+        options: { 0: 'Normal', 1: 'Heavy', 2: 'Stuck' },
+        optionKeys: {
+          0: 'editor.latch.jamNone',
+          1: 'editor.latch.jamHeavy',
+          2: 'editor.latch.jamStuck',
+        },
+      },
+      {
+        type: 'slider',
+        key: 'jamAt',
+        label: 'Stuck at',
+        labelKey: 'editor.latch.jamAt',
+        min: 0,
+        max: 100,
+        step: 1,
+        unit: '%',
+        defaultValue: 50,
+      },
+    ],
+    defaultValues: { position: 0, jam: 0, jamAt: 50 },
   },
 };
 

@@ -176,7 +176,7 @@ export const DynamicComponent: React.FC<DynamicComponentProps> = ({
     Boolean(onOpenInspector) && (metadata.id === 'microsd-card' || metadata.sdSlot === true);
   const showControlHint =
     interactionRunning &&
-    metadata.id === 'custom-chip' &&
+    (metadata.id === 'custom-chip' || metadata.id === 'motorized-latch') &&
     getSensorControlForComponent({ id, metadataId: metadata.id, properties }) !== undefined;
 
   /**
@@ -526,6 +526,12 @@ export const DynamicComponent: React.FC<DynamicComponentProps> = ({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [metadata.tagName, id]); // Only re-create if tagName or id changes
 
+  // After the mount above: the latch carries its state and current over itself, only while running.
+  useEffect(() => {
+    if (metadata.id !== 'motorized-latch') return;
+    elementRef.current?.toggleAttribute('data-running', interactionRunning);
+  }, [interactionRunning, metadata.id, id]);
+
   /**
    * Attach component-specific DOM events (like button presses)
    */
@@ -869,7 +875,7 @@ export const DynamicComponent: React.FC<DynamicComponentProps> = ({
       {/* Container for web component */}
       <div ref={containerRef} className="web-component-container" />
 
-      {/* Live-controls hint: this chip has a slider/button panel — click it */}
+      {/* Live-controls hint: this part has a slider/button panel — click it */}
       {showControlHint && !isBurnt && (
         <div
           className="velxio-control-hint"

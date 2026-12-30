@@ -42,8 +42,10 @@ import {
   projectComponentProperties,
   commitSensorProjectValue,
 } from '../../store/useSimulatorStore';
-import { sensorProjectFields } from '../../simulation/sensorControlConfig';
+import { getSensorControl, sensorProjectFields } from '../../simulation/sensorControlConfig';
 import { SensorProjectFields } from './SensorProjectFields';
+import { LatchPropertyFields } from './LatchPropertyFields';
+import { LATCH_ID } from '../velxio-components/latchView';
 import { isKeyBindable } from '../../utils/keyButtonBindings';
 import { useComponentKeyBinding } from '../../hooks/useComponentKeyBinding';
 import { ComponentKeyBindingField } from './ComponentKeyBindingField';
@@ -200,6 +202,12 @@ export const PartInspectorDialog: React.FC<PartInspectorDialogProps> = ({
   const [previewFailed, setPreviewFailed] = useState(false);
 
   const doc = useComponentDoc(componentMetadata.id);
+
+  // The part's name in the app's language, for the parts that have one.
+  const nameKey = getSensorControl(componentMetadata.id)?.titleKey;
+  const partName = nameKey
+    ? t(nameKey, { defaultValue: componentMetadata.name })
+    : componentMetadata.name;
 
   // Pro examples register asynchronously (dynamic overlay import): the
   // version subscription re-derives the list the moment they land, so a
@@ -436,7 +444,7 @@ export const PartInspectorDialog: React.FC<PartInspectorDialogProps> = ({
     }
     confirmOpenRef.current = true;
     const confirmed = await showConfirmDialog(
-      t('editor.componentProps.confirmDelete', { name: componentMetadata.name }),
+      t('editor.componentProps.confirmDelete', { name: partName }),
       {
         kind: 'error',
         title: t('editor.componentProps.confirmDeleteTitle'),
@@ -474,7 +482,7 @@ export const PartInspectorDialog: React.FC<PartInspectorDialogProps> = ({
   // ── Data for the datasheet tab (the picker card's own body) ──────────────
   const panelData: PanelData = {
     id: componentMetadata.id,
-    name: componentMetadata.name,
+    name: partName,
     category: displayCategory(componentMetadata.category),
     description: componentMetadata.description,
     pinCount: componentMetadata.pinCount,
@@ -502,11 +510,16 @@ export const PartInspectorDialog: React.FC<PartInspectorDialogProps> = ({
   // (the DS3231's plain number box, the IR remote's text), which had no range
   // or unit. Read from the project's properties: a live value a running part
   // mirrored in is not a project value.
-  const sensorFields = sensorProjectFields({
-    id: componentId,
-    metadataId: componentMetadata.id,
-    properties: projectComponentProperties(componentId) ?? componentProperties,
-  });
+  // The latch has fields of its own: its panel's sliders are the bolt and the
+  // faults of a run, not values of the project.
+  const isLatch = componentMetadata.id === LATCH_ID;
+  const sensorFields = isLatch
+    ? []
+    : sensorProjectFields({
+        id: componentId,
+        metadataId: componentMetadata.id,
+        properties: projectComponentProperties(componentId) ?? componentProperties,
+      });
   const sensorProps = new Set(sensorFields.map((f) => f.property));
   const textSensorProps = new Set(
     componentMetadata.properties
@@ -514,7 +527,7 @@ export const PartInspectorDialog: React.FC<PartInspectorDialogProps> = ({
       .map((p: any) => p.name as string),
   );
   const editableProps = componentMetadata.properties.filter(
-    (p: any) => isEditable(p) && !sensorProps.has(p.name),
+    (p: any) => isEditable(p) && !sensorProps.has(p.name) && !isLatch,
   );
   const readOnlyProps = componentMetadata.properties.filter(
     (p: any) => !isEditable(p) && !HIDDEN_PROPS.has(p.name) && !sensorProps.has(p.name),
@@ -562,7 +575,7 @@ export const PartInspectorDialog: React.FC<PartInspectorDialogProps> = ({
           <div className="pid-thumb pid-thumb--live" ref={thumbHostRef} aria-hidden="true" />
         )}
         <div className="pid-title">
-          <span className="pid-name">{componentMetadata.name}</span>
+          <span className="pid-name">{partName}</span>
           <span className="pid-badges">
             <span className="pid-cat">{panelData.category}</span>
             {componentMetadata.pro_only && <span className="pid-pro">PRO</span>}
@@ -705,6 +718,14 @@ export const PartInspectorDialog: React.FC<PartInspectorDialogProps> = ({
                       : `D${componentProperties.pin}`}
                   </span>
                 </div>
+              )}
+
+              {isLatch && (
+                <LatchPropertyFields
+                  componentId={componentId}
+                  properties={componentProperties}
+                  readOnly={readOnly}
+                />
               )}
 
               {/* Editable properties (select / text / number / on-off) */}

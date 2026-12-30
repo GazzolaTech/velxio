@@ -23,13 +23,15 @@ import React, { useEffect, useState } from 'react';
 import { nearestOption, type SensorProjectField } from '../../simulation/sensorControlConfig';
 
 interface SensorProjectFieldsProps {
-  title: string;
-  hint: string;
+  /** Heading over the fields; without one they stand on their own. */
+  title?: string;
+  hint?: string;
   fields: SensorProjectField[];
   /** Properties the part's metadata declares as strings (the IR remote keeps
       irAddress as '0x45'): the field shows and stores the control's formatted
       text for those, a number for everything else. */
   textProperties?: ReadonlySet<string>;
+  disabled?: boolean;
   onChange: (field: SensorProjectField, stored: number | string) => void;
 }
 
@@ -45,8 +47,9 @@ function stepDecimals(step: number): number {
 const SensorProjectFieldRow: React.FC<{
   field: SensorProjectField;
   asText: boolean;
+  disabled?: boolean;
   onChange: (field: SensorProjectField, stored: number | string) => void;
-}> = ({ field, asText, onChange }) => {
+}> = ({ field, asText, disabled, onChange }) => {
   const shown = (v: number) =>
     asText && field.formatValue ? field.formatValue(v) : String(Number(v.toFixed(stepDecimals(field.step))));
   // The typed text is kept as typed ("-", "10.", an empty box) while the
@@ -102,6 +105,7 @@ const SensorProjectFieldRow: React.FC<{
           type="checkbox"
           className="ui-checkbox pid-sensor-check"
           checked={field.value >= 0.5}
+          disabled={disabled}
           onChange={(e) => onChange(field, store(e.target.checked ? 1 : 0))}
         />
       </div>
@@ -119,6 +123,7 @@ const SensorProjectFieldRow: React.FC<{
           id={inputId}
           className="pid-select pid-sensor-select"
           value={current ? String(current.value) : ''}
+          disabled={disabled}
           onValueChange={(value) => {
             const v = Number(value);
             if (Number.isFinite(v)) onChange(field, store(v));
@@ -148,6 +153,7 @@ const SensorProjectFieldRow: React.FC<{
           step={field.step}
           value={clamp(field.value, field.min, field.max)}
           aria-label={label}
+          disabled={disabled}
           onChange={(e) => {
             const v = parseFloat(e.target.value);
             if (Number.isFinite(v)) commit(v);
@@ -163,6 +169,7 @@ const SensorProjectFieldRow: React.FC<{
         max={asText ? undefined : field.max}
         step={asText ? undefined : field.step}
         value={draft}
+        disabled={disabled}
         title={`${field.min} to ${field.max}${field.unit ? ` ${field.unit}` : ''}`}
         onChange={(e) => onText(e.target.value)}
         onBlur={onBlur}
@@ -179,19 +186,23 @@ export const SensorProjectFields: React.FC<SensorProjectFieldsProps> = ({
   hint,
   fields,
   textProperties,
+  disabled,
   onChange,
 }) => {
   if (fields.length === 0) return null;
   return (
     <div className="pid-sensor-fields">
-      <div className="pid-row pid-sensor-title" title={hint}>
-        {title}
-      </div>
+      {title && (
+        <div className="pid-row pid-sensor-title" title={hint}>
+          {title}
+        </div>
+      )}
       {fields.map((f) => (
         <SensorProjectFieldRow
           key={f.key}
           field={f}
           asText={textProperties?.has(f.property) ?? false}
+          disabled={disabled}
           onChange={onChange}
         />
       ))}

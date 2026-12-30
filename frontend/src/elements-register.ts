@@ -23,6 +23,7 @@ import './components/velxio-components/FlipFlopElements';
 import './components/velxio-components/GpsNeo6mElement';
 import './components/velxio-components/IC74HC595';
 import './components/velxio-components/LogicGateElements';
+import './components/velxio-components/LatchElements';
 import './components/velxio-components/LogicICElements';
 import './components/velxio-components/MotorDriverElements';
 import './components/velxio-components/OpAmpElements';

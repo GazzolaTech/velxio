@@ -1025,6 +1025,13 @@ export const SimulatorCanvas = ({ headerSlot }: SimulatorCanvasProps = {}) => {
       // the tap reach it instead of starting a pan / drag under it.
       if (target?.closest('[data-board-dock]')) return;
 
+      // A sensor panel floats over the canvas but is not part of it: its
+      // sliders and buttons need the browser's own handling of the touch.
+      if (target?.closest('.sensor-control-panel')) {
+        touchPassthroughRef.current = true;
+        return;
+      }
+
       // ── 1. Pin overlay → let pin's onTouchEnd React handler call handlePinClick ──
       if (target?.closest('[data-pin-overlay]')) {
         e.preventDefault();

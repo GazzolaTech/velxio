@@ -879,6 +879,125 @@
       ]
     },
     {
+      "id": "motor-driver-drv8833",
+      "tagName": "velxio-motor-driver-drv8833",
+      "name": "DRV8833 (Dual H-Bridge Motor Driver)",
+      "category": "electromech",
+      "description": "Dual H-bridge motor driver module for low-voltage motors (2.7 to 10.8 V on VCC). IN1/IN2 drive OUT1/OUT2, IN3/IN4 drive OUT3/OUT4. EEP (sleep) must be HIGH to enable the outputs; ULT (fault) is open drain. 1.5 A continuous per bridge.",
+      "properties": [],
+      "defaultValues": {},
+      "pinCount": 12,
+      "tags": [
+        "motor",
+        "driver",
+        "drv8833",
+        "h-bridge",
+        "dc-motor",
+        "stepper",
+        "electromech"
+      ]
+    },
+    {
+      "id": "motorized-latch",
+      "tagName": "velxio-motorized-latch",
+      "name": "Motorized Latch",
+      "category": "electromech",
+      "description": "Door latch moved by a DC motor (M+ and M-), with two limit switches to GND: ABERTO closes when it is open, TRANCADO when it is locked. Click it during simulation to move the bolt by hand or jam it.",
+      "properties": [
+        {
+          "name": "mode",
+          "type": "string",
+          "defaultValue": "two-way",
+          "control": "select",
+          "options": [
+            "two-way",
+            "pulse"
+          ],
+          "description": "two-way: the motor opens and locks. pulse: the motor opens and a spring locks",
+          "label": "Mode"
+        },
+        {
+          "name": "ratedVoltage",
+          "type": "number",
+          "defaultValue": 6,
+          "control": "text",
+          "min": 1,
+          "max": 24,
+          "description": "Rated motor voltage (V)",
+          "label": "Rated voltage (V)"
+        },
+        {
+          "name": "resistance",
+          "type": "number",
+          "defaultValue": 7.5,
+          "control": "text",
+          "min": 0.34,
+          "max": 240,
+          "description": "Winding resistance (\u03a9). Sets the stalled current (rated voltage / R)",
+          "label": "Resistance (\u03a9)"
+        },
+        {
+          "name": "stallCurrentMa",
+          "type": "number",
+          "defaultValue": 800,
+          "control": "text",
+          "min": 100,
+          "max": 3000,
+          "description": "Motor current when the bolt cannot move (mA)",
+          "label": "Stalled current (mA)"
+        },
+        {
+          "name": "runCurrentMa",
+          "type": "number",
+          "defaultValue": 150,
+          "control": "text",
+          "min": 20,
+          "max": 1000,
+          "description": "Motor current while the bolt moves (mA)",
+          "label": "Running current (mA)"
+        },
+        {
+          "name": "travelMs",
+          "type": "number",
+          "defaultValue": 500,
+          "control": "text",
+          "min": 100,
+          "max": 5000,
+          "description": "Time for a full travel at the rated voltage (ms)",
+          "label": "Travel time (ms)"
+        },
+        {
+          "name": "initialPosition",
+          "type": "number",
+          "defaultValue": 0,
+          "control": "text",
+          "min": 0,
+          "max": 100,
+          "description": "Where the bolt starts: 0 open, 100 locked",
+          "label": "Initial position (%)"
+        }
+      ],
+      "defaultValues": {
+        "mode": "two-way",
+        "ratedVoltage": 6,
+        "resistance": 7.5,
+        "stallCurrentMa": 800,
+        "runCurrentMa": 150,
+        "travelMs": 500,
+        "initialPosition": 0
+      },
+      "pinCount": 5,
+      "tags": [
+        "motor",
+        "latch",
+        "lock",
+        "door",
+        "dc-motor",
+        "limit-switch",
+        "electromech"
+      ]
+    },
+    {
       "id": "flip-flop-d",
       "tagName": "velxio-flip-flop-d",
       "name": "D Flip-Flop",

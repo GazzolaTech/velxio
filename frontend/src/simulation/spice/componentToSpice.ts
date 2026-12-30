@@ -48,6 +48,21 @@ import {
   sevenSegmentSenseSource,
   sevenSegmentWiredDigits,
 } from '../benchParts';
+import {
+  DRV8833_BRIDGES,
+  DRV8833_FAULT_A,
+  DRV8833_HIGH_OHMS,
+  DRV8833_ID,
+  DRV8833_IN_VT,
+  DRV8833_LIMIT_A,
+  DRV8833_LOW_OHMS,
+  DRV8833_SLEEP_VT,
+  DRV8833_SW_OHMS,
+  DRV8833_UVLO_A_PER_V,
+  DRV8833_UVLO_V,
+} from '../drv8833';
+import { latchCircuitOf } from '../latch/latchCircuit';
+import { circuitAt, latchParams, restingState } from '../latch/latchModel';
 import { RGB_LED_CHANNELS, rgbLedCommon, rgbLedSenseSource, type RgbLedChannel } from '../rgbLed';
 
 export interface SpiceEmission {
@@ -302,7 +317,17 @@ const L293D_VT = 1.9;
 
 /** `0..1` step of `V(net)` around `threshold`, with a finite slope (see the gates note). */
 function logicStep(net: string, threshold: number | string): string {
-  return `(0.5*(1+tanh((V(${net})-${threshold})/${LOGIC_EDGE_VOLTS})))`;
+  return stepAt(`V(${net})`, threshold);
+}
+
+/** A net's voltage in an expression; ground is a plain 0. */
+function netVolts(net: string): string {
+  return net === '0' ? '0' : `V(${net})`;
+}
+
+/** The same step for any expression. */
+function stepAt(expr: string, threshold: number | string): string {
+  return `(0.5*(1+tanh((${expr}-${threshold})/${LOGIC_EDGE_VOLTS})))`;
 }
 
 /**
@@ -1745,6 +1770,172 @@ const MAPPERS: Record<string, Mapper> = {
         '.model L293D_CLAMP D(Is=1e-12 N=1 Rs=1)',
       ]),
     };
+  },
+
+  // ── DRV8833 dual H-bridge module (TI SLVSAR1E) ──────────────────────────
+  // Table and figures in simulation/drv8833. Each output has a switch to VCC
+  // and one to GND:
+  //   high: IN of the output, and not the other one of its bridge
+  //   low:  the other one (reverse and brake)
+  // so both inputs low, or EEP low, leave the bridge high-impedance.
+  //
+  // Each switch is
+  //   VCC --S-- a --B-- b --R-- OUT        (OUT ... GND for the low one)
+  // the S card on or off by the inputs, R its on-resistance, and B the chip's
+  // current limit, a voltage that is 0 until the current through R reaches the
+  // limit and then takes whatever the load leaves. The limit is written as a
+  // voltage of the current on purpose. As a current of the voltage,
+  // I = Imax*tanh(V/(R*Imax)), it is flat past the knee: an output that starts
+  // at 0 V under a 6 V supply sits there, Newton has no slope to follow, and
+  // ngspice gives the whole deck up ("Timestep too small"). As a voltage it
+  // only gets steeper away from its solution.
+  //
+  // Undervoltage is a second limit, g*(VCC - 2.6 V), so a weak battery that a
+  // motor pulls down there has a solution (the chip itself hiccups); an S card
+  // on the supply, on or off, would have none. That line is not held at 0
+  // under 2.6 V, for the same reason as above: a flat there leaves Newton
+  // jumping from one side of the lockout to the other. The `min` with 1 Mohm
+  // of the current is what the switch is under it, open. Only current out of
+  // the supply or into the ground is cut; the other way the diodes, the FETs'
+  // body diodes, conduct anyway.
+  //
+  // Open inputs read LOW: each has a pull-down inside (150 kohm, 500 kohm on
+  // EEP). ULT is nFAULT, an open drain that sinks while a switch is at its
+  // current limit; it needs a pull-up to read HIGH. AISEN and BISEN are on the
+  // module's ground, so nothing else limits the current.
+  [DRV8833_ID]: (comp, netLookup) => {
+    const gnd = netLookup('GND') ?? '0';
+    const vcc = netLookup('VCC');
+    // Internal nodes are named in expressions, where a hyphen is a minus and a
+    // leading digit starts a number.
+    const id = `drv_${comp.id.replace(/\W/g, '_')}`;
+    const rel = (net: string): string => (gnd === '0' ? `V(${net})` : `(${netVolts(net)}-V(${gnd}))`);
+    const cards: string[] = [];
+    const pull = (pin: string, ohms: string): string | null => {
+      const net = netLookup(pin);
+      if (!net || net === gnd) return null;
+      cards.push(`R_${id}_pd_${pin} ${net} ${gnd} ${ohms}`);
+      return net;
+    };
+    const high = (net: string | null, vt: number): string => (net ? `u(${rel(net)}-${vt})` : '0');
+    const eep = high(pull('EEP', '500k'), DRV8833_SLEEP_VT);
+    const uvlo = `${id}_uv`;
+    if (vcc && vcc !== gnd) {
+      cards.push(
+        `B_${uvlo} ${uvlo} 0 V = ${DRV8833_UVLO_A_PER_V}*(${rel(vcc)}-${DRV8833_UVLO_V})`,
+        `R_${id}_iq ${vcc} ${gnd} 1Meg`,
+      );
+    }
+    const flows: string[] = [];
+    /** One switch of an output, from `from` to `to`, closed while `closed` is 1. */
+    const fet = (name: string, from: string, to: string, closed: string, ohms: number): void => {
+      const sense = round3(ohms - DRV8833_SW_OHMS);
+      const amps = `(V(${name}_b)-${netVolts(to)})/${sense}`;
+      cards.push(
+        `B_${name}_c ${name}_c 0 V = ${closed}`,
+        `S_${name} ${from} ${name}_a ${name}_c 0 DRV8833_SW`,
+        `B_${name} ${name}_a ${name}_b V = ` +
+          `10000*(max(${amps}-${DRV8833_LIMIT_A}, 0) - max(-${amps}-${DRV8833_LIMIT_A}, 0))` +
+          ` + min(100*max(${amps}-V(${uvlo}), 0), 1000000*max(${amps}, 0))`,
+        `R_${name} ${name}_b ${to} ${sense}`,
+      );
+      flows.push(`abs(${amps})`);
+    };
+    for (const { inputs, outputs } of DRV8833_BRIDGES) {
+      const [x, y] = inputs.map((pin) => high(pull(pin, '150k'), DRV8833_IN_VT)) as [string, string];
+      outputs.forEach((pin, k) => {
+        const out = netLookup(pin);
+        if (!out || out === gnd) return;
+        // Leakage of the two open switches, which holds an output that drives nothing.
+        cards.push(`R_${id}_${pin} ${out} ${gnd} 10Meg`);
+        if (!vcc || vcc === gnd) return;
+        const [own, other] = k === 0 ? [x, y] : [y, x];
+        fet(`${id}_${pin}_hs`, vcc, out, `${eep}*${own}*(1-${other})`, DRV8833_HIGH_OHMS);
+        fet(`${id}_${pin}_ls`, out, gnd, `${eep}*${other}`, DRV8833_LOW_OHMS);
+        cards.push(
+          `D_${id}_${pin}_h ${out} ${vcc} DRV8833_BODY`,
+          `D_${id}_${pin}_l ${gnd} ${out} DRV8833_BODY`,
+        );
+      });
+    }
+    const ult = netLookup('ULT');
+    if (ult && ult !== gnd) {
+      cards.push(`R_${id}_ult ${ult} ${gnd} 10Meg`);
+      if (flows.length > 0) {
+        const most = flows.reduce((a, b) => `max(${a}, ${b})`);
+        cards.push(
+          `B_${id}_flt ${id}_flt 0 V = ${stepAt(most, DRV8833_FAULT_A)}`,
+          `S_${id}_ult ${ult} ${gnd} ${id}_flt 0 DRV8833_OD`,
+        );
+      }
+    }
+    if (cards.length === 0) return null;
+    return {
+      cards,
+      modelsUsed: new Set([
+        '.model DRV8833_BODY D(Is=1e-10 N=1 Rs=0.05)',
+        `.model DRV8833_SW SW(Vt=0.5 Vh=0.1 Ron=${DRV8833_SW_OHMS} Roff=1G)`,
+        // nFAULT: under 0.5 V at 5 mA.
+        '.model DRV8833_OD SW(Vt=0.5 Vh=0.1 Ron=50 Roff=1G)',
+      ]),
+    };
+  },
+
+  // ── Motorized latch: a DC motor and the two contacts at its ends ─────────
+  // The mechanics (simulation/latch) say what the motor is at the moment, by
+  // direction, and rebuild the deck when that changes:
+  //   turning: the winding's R up to the running current, and from there on a
+  //            back-EMF that takes the rest of the voltage
+  //   stopped: the winding alone
+  // The back-EMF is a voltage of the current, 0 up to Irun and steep after it,
+  // and not the current of the voltage it amounts to, which is flat there and
+  // leaves the solver no slope to follow (see the DRV8833). It only grows with
+  // the current: whatever drives the motor, there is one operating point. The
+  // winding is in two halves so that no pin sits on the B source, which the
+  // deck would take for a supply.
+  //
+  // The contacts close to GND. They are no hand switch: they carry nothing a
+  // person does, and the button queue would hold back the firmware's cut-off.
+  'motorized-latch': (comp, netLookup) => {
+    const params = latchParams(comp.properties);
+    const circuit = latchCircuitOf(comp.id) ?? circuitAt(params, restingState(params));
+    const cards: string[] = [];
+    const plus = netLookup('M+');
+    const minus = netLookup('M-');
+    if (plus && minus && plus !== minus) {
+      const R = params.ohms;
+      const mid = `${comp.id}_mot`;
+      cards.push(`V_${comp.id}_mot ${plus} ${mid} DC 0`);
+      if (circuit.blockOpening && circuit.blockLocking) {
+        cards.push(`R_${comp.id}_mot ${mid} ${minus} ${R}`);
+      } else {
+        const slope = 500 * R;
+        // What the slope adds at the rated voltage comes out of the running current.
+        const run = Math.max(circuit.loadAmps / 2, circuit.loadAmps - params.ratedVolts / slope);
+        const amps = spiceNumber(run);
+        const i = `i(V_${comp.id}_mot)`;
+        const emf = [
+          ...(circuit.blockLocking ? [] : [`max(${i}-${amps}, 0)`]),
+          ...(circuit.blockOpening ? [] : [`min(${i}+${amps}, 0)`]),
+        ].join(' + ');
+        const half = spiceNumber(R / 2);
+        cards.push(
+          `R_${comp.id}_mot ${mid} ${mid}_a ${half}`,
+          `B_${comp.id}_mot ${mid}_a ${mid}_b V = ${slope}*(${emf})`,
+          `R_${comp.id}_mot2 ${mid}_b ${minus} ${half}`,
+        );
+      }
+    }
+    const common = netLookup('GND');
+    const contact = (pin: string, closed: boolean) => {
+      const net = netLookup(pin);
+      if (!net || !common || net === common) return;
+      cards.push(`R_${comp.id}_${pin.toLowerCase()} ${net} ${common} ${closed ? 0.01 : OPEN_CONTACT_OHMS}`);
+    };
+    contact('ABERTO', circuit.limitOpen);
+    contact('TRANCADO', circuit.limitLocked);
+    // `partial`: a contact with no GND wired is on no card and holds no net.
+    return cards.length > 0 ? { cards, modelsUsed: new Set(), partial: true } : null;
   },
 
   // ── 74HC series logic ICs (multiple gates per package) ──────────────────

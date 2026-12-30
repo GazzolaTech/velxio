@@ -175,6 +175,9 @@ const MINIMAL_FIXTURES: Record<string, Fixture> = {
   'ic-74hc32': { pins: ['1A', '1B', '1Y'] },
   'ic-74hc86': { pins: ['1A', '1B', '1Y'] },
   'motor-driver-l293d': { pins: ['EN1', 'IN1', 'OUT1'] },
+  'motor-driver-drv8833': { pins: ['EEP', 'IN1', 'OUT1'] },
+  // Its motor, straight on the supply.
+  'motorized-latch': { pins: ['M+', 'M-'] },
 };
 
 // Each PASSIVE_PRESETS entry shares pins with its base, so we derive the
@@ -331,6 +334,7 @@ const NEEDS_CUSTOM_TOPOLOGY = new Set([
   'ic-74hc32',
   'ic-74hc86',
   'motor-driver-l293d',
+  'motor-driver-drv8833',
 ]);
 
 describe('componentToSpice — ngspice accepts every card', () => {

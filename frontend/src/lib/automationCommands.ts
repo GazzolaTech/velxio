@@ -32,6 +32,8 @@ import { useCompileProgressStore } from '../store/useCompileProgressStore';
 import { useElectricalStore } from '../store/useElectricalStore';
 import { dipSwitchValues, DIP_SWITCH_POSITIONS } from '../simulation/benchParts';
 import { isChipPart } from '../simulation/customChips/chipBackedParts';
+import { DRV8833_ID, readDrv8833 } from '../simulation/drv8833';
+import { getLatchView } from '../simulation/latch/latchRuntime';
 import { traceDetailed } from '../simulation/PinTrace';
 import {
   dispatchSensorUpdate,
@@ -47,6 +49,7 @@ import { isPiBoardKind, type BoardInstance } from '../types/board';
 import { CIRCUIT_CHECK_TARGET_ID, type CompilationLog } from '../utils/compilationLogger';
 import { importVlxFile, parseVlxFile } from '../utils/vlxFile';
 import { workspaceHasWork } from '../utils/workspaceDraft';
+import { createBackgroundClock, type BackgroundClock } from './backgroundClock';
 import { hasEditorCommand, runEditorCommand } from './editorCommands';
 import { getInstantEngine } from './instantEngine';
 import { runActivityState, type RunActivityState } from './runActivity';
@@ -150,13 +153,7 @@ export interface AutomationActResult {
 
 // ── Host: what a tab provides ──────────────────────────────────────────────
 
-export interface AutomationClock {
-  /** Monotonic real time, ms. */
-  now(): number;
-  /** Resolves after `ms`; rejects as soon as `signal` aborts. */
-  sleep(ms: number, signal: AbortSignal): Promise<void>;
-  dispose(): void;
-}
+export type AutomationClock = BackgroundClock;
 
 export interface AutomationHost {
   clock: AutomationClock;
@@ -181,77 +178,7 @@ export interface AutomationHost {
   afterRender(): Promise<void>;
 }
 
-const WORKER_TIMER_SOURCE =
-  'onmessage=function(e){var d=e.data;setTimeout(function(){postMessage(d.id)},d.ms)}';
-
 const cancelled = () => new AutomationError('timeout', 'The command was cancelled.');
-
-/**
- * A clock whose sleeps keep their length in a hidden tab. The browser throttles
- * a hidden page's timers to one a second and later to one a minute, but not a
- * worker's, so every sleep is started in both and the first to end wins. With
- * no worker (tests, a policy that forbids blob workers) the page's timer is the
- * one that ends it.
- */
-export function createBackgroundClock(): AutomationClock {
-  let worker: Worker | null = null;
-  let workerUrl: string | null = null;
-  let workerTried = false;
-  let nextId = 1;
-  const waiting = new Map<number, () => void>();
-
-  const dropWorker = () => {
-    worker?.terminate();
-    worker = null;
-    if (workerUrl !== null) URL.revokeObjectURL(workerUrl);
-    workerUrl = null;
-  };
-
-  const getWorker = (): Worker | null => {
-    if (workerTried) return worker;
-    workerTried = true;
-    if (typeof Worker === 'undefined' || typeof URL.createObjectURL !== 'function') return null;
-    try {
-      workerUrl = URL.createObjectURL(new Blob([WORKER_TIMER_SOURCE], { type: 'text/javascript' }));
-      worker = new Worker(workerUrl);
-      worker.onmessage = (e: MessageEvent<number>) => waiting.get(e.data)?.();
-      worker.onerror = dropWorker;
-    } catch {
-      dropWorker();
-    }
-    return worker;
-  };
-
-  return {
-    now: () => performance.now(),
-    sleep: (ms, signal) =>
-      new Promise<void>((resolve, reject) => {
-        if (signal.aborted) {
-          reject(cancelled());
-          return;
-        }
-        const id = nextId++;
-        const settle = () => {
-          clearTimeout(timer);
-          waiting.delete(id);
-          signal.removeEventListener('abort', onAbort);
-        };
-        const onEnd = () => {
-          settle();
-          resolve();
-        };
-        const onAbort = () => {
-          settle();
-          reject(cancelled());
-        };
-        const timer = setTimeout(onEnd, ms);
-        waiting.set(id, onEnd);
-        signal.addEventListener('abort', onAbort);
-        getWorker()?.postMessage({ id, ms });
-      }),
-    dispose: dropWorker,
-  };
-}
 
 const vlxAsFile = (vlx: Record<string, unknown>) =>
   new File([JSON.stringify(vlx)], 'agent.vlx', { type: 'application/json' });
@@ -280,7 +207,7 @@ function ownClockMs(boardId: string): number | null {
 /** The host for the editor open in this tab. */
 export function createBrowserHost(): AutomationHost {
   return {
-    clock: createBackgroundClock(),
+    clock: createBackgroundClock(cancelled),
     isVisible: () => typeof document === 'undefined' || document.visibilityState !== 'hidden',
     editorReady: () => hasEditorCommand('sim.run'),
     runCommand: runEditorCommand,
@@ -469,6 +396,7 @@ function parseSteps(raw: unknown): Step[] {
 type CanvasComponent = ReturnType<typeof useSimulatorStore.getState>['components'][number];
 
 const PRESSABLE = new Set(['pushbutton', 'pushbutton-6mm', 'ky-040', 'analog-joystick']);
+const LATCH = 'motorized-latch';
 const KEYPAD = 'membrane-keypad';
 const KEYPAD_ROWS = 4;
 /** The element keeps four keys a row even when it draws three columns. */
@@ -540,6 +468,8 @@ function finite(raw: unknown, fallback: number): number {
   const n = Number(raw);
   return Number.isFinite(n) ? n : fallback;
 }
+
+const round = (value: number, digits: number): number => Number(value.toFixed(digits));
 
 /** The rows of a character display at full width, trailing spaces included. */
 function lcdRows(type: string, characters: unknown): string[] {
@@ -840,6 +770,9 @@ export function createAutomationCommands(options: AutomationCommandsOptions): Au
     const def = getSensorControlForComponent(c);
     if (!def) return [];
     const values = { ...projectSensorValues(c, def), ...getLastSensorValues(c.id) };
+    // The motor moves the latch without anybody setting it.
+    const latch = c.metadataId === LATCH ? getLatchView(c.id) : null;
+    if (latch) values.position = round(latch.position, 1);
     return def.controls.map((ctrl) =>
       ctrl.type === 'slider'
         ? {
@@ -877,6 +810,27 @@ export function createAutomationCommands(options: AutomationCommandsOptions): Au
       return { kind: '7segment', values, text: sevenSegmentText(values) };
     }
     if (GRAPHIC_DISPLAY.test(c.metadataId)) return { kind: 'graphic', readable: false };
+    if (c.metadataId === LATCH) {
+      const latch = getLatchView(c.id);
+      // Not attached to the simulation yet.
+      if (!latch) return { kind: 'latch', readable: false };
+      return {
+        kind: 'latch',
+        mode: latch.mode,
+        position: round(latch.position, 1),
+        moving: latch.moving,
+        stalled: latch.stalled,
+        current_ma: round(latch.currentMa, 1),
+        peak_ma: round(latch.peakMa, 1),
+        limit_open: latch.limitOpen,
+        limit_locked: latch.limitLocked,
+        jam: latch.jam,
+      };
+    }
+    if (c.metadataId === DRV8833_ID) {
+      const { awake, bridgeA, bridgeB, fault } = readDrv8833(c.id, useElectricalStore.getState());
+      return { kind: 'motor-driver', awake, bridge_a: bridgeA, bridge_b: bridgeB, fault };
+    }
     return {};
   }
 
@@ -1290,7 +1244,16 @@ export function createAutomationCommands(options: AutomationCommandsOptions): Au
     if (input?.kind === 'choice' && !input.options.some((o) => o.value === value)) {
       throw refuse(`must be one of ${input.options.map((o) => `${o.value} (${o.label})`).join(', ')}.`);
     }
+    if (c.metadataId === LATCH && step.control === 'position' && getLatchView(c.id)?.powered) {
+      throw new AutomationError(
+        'unsupported_action',
+        `The motor of "${c.id}" is energized: its position cannot be set by hand until it is switched off.`,
+      );
+    }
     dispatchSensorUpdate(c.id, { [step.control]: value });
+    // The latch holds its own values: written into the project they would
+    // rebuild the circuit, and the position would outlive a Reset.
+    if (c.metadataId === LATCH) return;
     // A Run attaches the parts anew with the values in their properties, and
     // an ESP32 reads its sensors from there: a value left in the part alone
     // would be lost. As a live value, so Reset brings the project's back. A
