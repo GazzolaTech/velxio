@@ -88,6 +88,8 @@ const KEYWORDS: Record<string, string> = {
   'biaxial-stepper': 'stepper motor bipolar biaxial',
   a4988: 'stepper motor driver step dir microstepping',
   'motor-driver-l293d': 'motor driver h-bridge dc motor l293d dual',
+  'motor-driver-drv8833': 'motor driver h-bridge dc motor drv8833 dual low voltage battery',
+  'motorized-latch': 'door lock latch bolt deadbolt motor dc limit switch actuator',
   relay: 'relay switch coil mains load spdt',
   'ks2e-m-dc5': 'relay dpdt coil switch',
 

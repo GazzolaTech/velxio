@@ -172,6 +172,34 @@
   font-size: 12px;
 }
 
+/* ── Readings and hints (motorized latch) ───────────────────────────────── */
+
+.sensor-slider:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.sensor-reading {
+  flex: 1;
+  font-variant-numeric: tabular-nums;
+}
+
+.sensor-hint {
+  margin: 0 0 2px;
+  font-size: 11px;
+  line-height: 1.4;
+  color: var(--wb-11);
+}
+
+.sensor-warning {
+  color: var(--color-feedback-warning);
+  font-weight: 600;
+}
+
+.sensor-warning::before {
+  content: '⚠ ';
+}
+
 /* ── Button control ──────────────────────────────────────────────────────── */
 
 .sensor-trigger-button {
@@ -198,4 +226,41 @@
 .sensor-trigger-button:active {
   background-color: var(--color-action-primary);
   border-color: var(--color-action-primary);
+}
+
+/* ── On a phone: a sheet along the bottom, so the part stays in view ────── */
+
+@media (max-width: 768px) {
+  .sensor-control-panel--sheet {
+    top: auto;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    min-width: 0;
+    max-width: none;
+    max-height: min(286px, 60%);
+    overflow-y: auto;
+    padding-top: 0;
+    border-width: 1px 0 0;
+    border-radius: 12px 12px 0 0;
+  }
+
+  .sensor-control-panel--sheet .sensor-panel-header {
+    position: sticky;
+    top: 0;
+    z-index: 1;
+    margin-bottom: 8px;
+    padding-top: 8px;
+    background: var(--wb-5);
+  }
+
+  .sensor-control-panel--sheet .sensor-panel-close {
+    width: 36px;
+    height: 36px;
+  }
+
+  .sensor-control-panel--sheet .sensor-control-row,
+  .sensor-control-panel--sheet .sensor-select {
+    min-height: 32px;
+  }
 }

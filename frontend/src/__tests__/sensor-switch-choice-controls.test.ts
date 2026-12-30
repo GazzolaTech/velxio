@@ -133,10 +133,11 @@ describe('sliderInput: what a slider really is', () => {
     ).toEqual({ kind: 'toggle' });
   });
 
-  it('every catalogue slider is a range (no catalogue part changes its input)', () => {
+  it('every catalogue slider is a range, but for the latch\'s choice of jam', () => {
     for (const def of Object.values(SENSOR_CONTROLS)) {
       for (const c of def.controls) {
-        if (c.type === 'slider') expect(sliderInput(c).kind, c.key).toBe('range');
+        const kind = c.key === 'jam' ? 'choice' : 'range';
+        if (c.type === 'slider') expect(sliderInput(c).kind, c.key).toBe(kind);
       }
     }
   });

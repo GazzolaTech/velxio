@@ -101,5 +101,7 @@ declare namespace JSX {
     'velxio-flip-flop-t': any;
     'velxio-flip-flop-jk': any;
     'velxio-motor-driver-l293d': any;
+    'velxio-motor-driver-drv8833': any;
+    'velxio-motorized-latch': any;
   }
 }

@@ -9,13 +9,15 @@
 import { DropdownSelect } from '../ui/DropdownSelect';
 import React, { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { type SensorControl, type SliderControl, LOG_SLIDER_STEPS, logSliderToValue, logValueToSlider, getSensorControlForComponent, projectSensorValues, sliderInput, nearestOption } from '../../simulation/sensorControlConfig';
+import { type SensorControl, type SliderControl, LOG_SLIDER_STEPS, logSliderToValue, logValueToSlider, getSensorControlForComponent, projectSensorValues, sliderInput, nearestOption, controlLabel, optionLabel } from '../../simulation/sensorControlConfig';
 import { useSimulatorStore } from '../../store/useSimulatorStore';
 import {
   dispatchSensorUpdate,
   getLastSensorValues,
   replayProjectSensorValues,
 } from '../../simulation/SensorUpdateRegistry';
+import { LatchControls } from './LatchControls';
+import { LATCH_ID } from '../velxio-components/latchView';
 import './SensorControlPanel.css';
 
 interface SensorControlPanelProps {
@@ -76,8 +78,10 @@ export const SensorControlPanel: React.FC<SensorControlPanelProps> = ({
   // slider shows (a part without a project value runs on its own default).
   // A replay, not a live move: nothing is written into the project. Skipped
   // when the sensor already has cached values — the simulation still holds
-  // them, no need to clobber.
+  // them, no need to clobber. Never for the latch: its motor may have moved
+  // the bolt, and opening the panel would throw it back.
   useEffect(() => {
+    if (metadataId === LATCH_ID) return;
     if (Object.keys(project).length > 0 && !getLastSensorValues(componentId)) {
       replayProjectSensorValues(componentId, project);
     }
@@ -117,7 +121,7 @@ export const SensorControlPanel: React.FC<SensorControlPanelProps> = ({
           className="sensor-trigger-button"
           onClick={() => handleButton(ctrl.key)}
         >
-          {ctrl.label}
+          {controlLabel(t, ctrl)}
         </button>
       );
     }
@@ -134,7 +138,7 @@ export const SensorControlPanel: React.FC<SensorControlPanelProps> = ({
       return (
         <div key={sc.key} className="sensor-control-row">
           <label className="sensor-control-label-wide" htmlFor={id}>
-            {sc.label}
+            {controlLabel(t, sc)}
           </label>
           <input
             id={id}
@@ -152,7 +156,7 @@ export const SensorControlPanel: React.FC<SensorControlPanelProps> = ({
       return (
         <div key={sc.key} className="sensor-control-row">
           <label className="sensor-control-label-wide" htmlFor={id}>
-            {sc.label}
+            {controlLabel(t, sc)}
           </label>
           <DropdownSelect
             id={id}
@@ -162,7 +166,7 @@ export const SensorControlPanel: React.FC<SensorControlPanelProps> = ({
           >
             {input.options.map((o) => (
               <option key={o.value} value={String(o.value)}>
-                {o.label}
+                {sc.options ? optionLabel(t, sc, o.value) : o.label}
               </option>
             ))}
           </DropdownSelect>
@@ -179,7 +183,7 @@ export const SensorControlPanel: React.FC<SensorControlPanelProps> = ({
     return (
       <div key={sc.key} className="sensor-control-row">
         <span className={isAxisKey ? 'sensor-control-label' : 'sensor-control-label-wide'}>
-          {isAxisKey ? sc.label : sc.label}
+          {controlLabel(t, sc)}
         </span>
         <input
           type="range"
@@ -207,6 +211,15 @@ export const SensorControlPanel: React.FC<SensorControlPanelProps> = ({
 
   // For MPU6050 render sections; for everything else render controls flat
   const renderControls = () => {
+    if (metadataId === LATCH_ID) {
+      return (
+        <LatchControls
+          componentId={componentId}
+          initialPosition={comp?.properties?.initialPosition}
+          def={def}
+        />
+      );
+    }
     if (metadataId === 'mpu6050') {
       return MPU6050_SECTIONS.map((section) => {
         const sectionControls = def.controls.filter((c) => section.keys.includes(c.key));
@@ -226,7 +239,7 @@ export const SensorControlPanel: React.FC<SensorControlPanelProps> = ({
 
   return (
     <div
-      className="sensor-control-panel"
+      className={`sensor-control-panel${metadataId === LATCH_ID ? ' sensor-control-panel--sheet' : ''}`}
       onClick={(e) => e.stopPropagation()}
       // The canvas treats left mousedown on empty space as a pan gesture.
       // Without stopping mousedown here, dragging the lux/temp/etc. slider
@@ -235,7 +248,9 @@ export const SensorControlPanel: React.FC<SensorControlPanelProps> = ({
       onPointerDown={(e) => e.stopPropagation()}
     >
       <div className="sensor-panel-header">
-        <span className="sensor-panel-title">{sensorName || def.title}</span>
+        <span className="sensor-panel-title">
+          {def.titleKey ? t(def.titleKey, { defaultValue: def.title }) : sensorName || def.title}
+        </span>
         <button className="sensor-panel-close" onClick={onClose} title={t('editor.sensorPanel.close')}>
           ×
         </button>

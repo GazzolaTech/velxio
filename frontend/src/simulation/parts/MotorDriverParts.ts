@@ -17,6 +17,7 @@ import { useSimulatorStore } from '../../store/useSimulatorStore';
 import { traceDetailed } from '../PinTrace';
 import { registerChipLikePads } from '../customChips/chipLikePads';
 import { syntheticChipPin } from '../customChips/syntheticPins';
+import { DRV8833_BRIDGES, DRV8833_ID } from '../drv8833';
 
 /** Find the DOM element wired to `componentId`'s `pinName`, or null. */
 function getConnectedElement(componentId: string, pinName: string): HTMLElement | null {
@@ -149,61 +150,107 @@ registerChipLikePads(
 
 const GROUND_RAIL = /^(GND|AGND|DGND|PGND|VSS|0V)/i;
 
+/**
+ * A driver chip whose outputs follow its inputs: `inputs` are watched as levels
+ * from 0 to 1 (a duty on a chopped pin), `open` is what an unwired one reads,
+ * and `outputs` gives each output's share of the time HIGH.
+ */
+function attachDriver(
+  componentId: string,
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  pinManager: any,
+  inputs: readonly string[],
+  open: 0 | 1,
+  outputs: (level: (name: string) => number) => ReadonlyArray<{ out: string; duty: number }>,
+): () => void {
+  const unsubs: (() => void)[] = [];
+  /** Each input's time-average level, 0..1. */
+  const level = new Map<string, number>();
+
+  const watch = (name: string) => {
+    let hit: { arduinoPin: number | null; railName?: string };
+    try {
+      hit = traceDetailed(useSimulatorStore.getState(), componentId, name, 0);
+    } catch {
+      hit = { arduinoPin: null };
+    }
+    const pin = hit.arduinoPin;
+    if (pin === null) {
+      level.set(name, open);
+      return;
+    }
+    if (pin < 0) {
+      level.set(name, GROUND_RAIL.test(hit.railName ?? '') ? 0 : 1);
+      return;
+    }
+    const duty = typeof pinManager.getPwmValue === 'function' ? Number(pinManager.getPwmValue(pin)) || 0 : 0;
+    level.set(name, duty > 0 ? duty : pinManager.getPinState(pin) ? 1 : 0);
+    unsubs.push(
+      pinManager.onPinChange(pin, (_p: number, high: boolean) => {
+        level.set(name, high ? 1 : 0);
+        update();
+      }),
+    );
+    if (typeof pinManager.onPwmChange === 'function') {
+      unsubs.push(
+        pinManager.onPwmChange(pin, (_p: number, d: number) => {
+          level.set(name, d);
+          update();
+        }),
+      );
+    }
+  };
+
+  const update = () => {
+    for (const { out, duty } of outputs((name) => level.get(name) ?? open)) {
+      const pin = syntheticChipPin(componentId, out);
+      pinManager.triggerPinChange(pin, duty > 0.01);
+      if (typeof pinManager.updatePwm === 'function' && duty > 0 && duty < 1) pinManager.updatePwm(pin, duty);
+    }
+  };
+
+  for (const name of inputs) watch(name);
+  update();
+  return () => unsubs.forEach((u) => u());
+}
+
 PartSimulationRegistry.register(L293D_ID, {
   attachEvents: (_element, simulator, _getArduinoPinHelper, componentId) => {
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const pinManager = (simulator as any).pinManager;
     if (!pinManager) return () => {};
+    const inputs = [...new Set(L293D_OUTPUTS.flatMap((o) => [o.enable, o.input]))];
+    // An open input is held HIGH by its current source.
+    return attachDriver(componentId, pinManager, inputs, 1, (level) =>
+      L293D_OUTPUTS.map((o) => ({ out: o.out, duty: level(o.enable) * level(o.input) })),
+    );
+  },
+});
 
-    const unsubs: (() => void)[] = [];
-    /** Each input's time-average level, 0..1. */
-    const level = new Map<string, number>();
+// ─── DRV8833 dual H-bridge ──────────────────────────────────────────────────
 
-    const watch = (name: string) => {
-      let hit: { arduinoPin: number | null; railName?: string };
-      try {
-        hit = traceDetailed(useSimulatorStore.getState(), componentId, name, 0);
-      } catch {
-        hit = { arduinoPin: null };
-      }
-      const pin = hit.arduinoPin;
-      if (pin === null) {
-        level.set(name, 1); // open: the input's current source holds it HIGH
-        return;
-      }
-      if (pin < 0) {
-        level.set(name, GROUND_RAIL.test(hit.railName ?? '') ? 0 : 1);
-        return;
-      }
-      const duty = typeof pinManager.getPwmValue === 'function' ? Number(pinManager.getPwmValue(pin)) || 0 : 0;
-      level.set(name, duty > 0 ? duty : pinManager.getPinState(pin) ? 1 : 0);
-      unsubs.push(
-        pinManager.onPinChange(pin, (_p: number, high: boolean) => {
-          level.set(name, high ? 1 : 0);
-          update();
-        }),
-      );
-      if (typeof pinManager.onPwmChange === 'function') {
-        unsubs.push(
-          pinManager.onPwmChange(pin, (_p: number, d: number) => {
-            level.set(name, d);
-            update();
-          }),
-        );
-      }
-    };
+/**
+ * motor-driver-drv8833 — as the L293D, with its own table (simulation/drv8833):
+ * an output is HIGH while its input is and the other one of the bridge is not.
+ * Asleep, coasting or braked it drives nothing HIGH. An open input reads LOW:
+ * each has a pull-down inside.
+ */
+registerChipLikePads(
+  DRV8833_ID,
+  DRV8833_BRIDGES.flatMap((b) => b.outputs),
+);
 
-    const update = () => {
-      for (const o of L293D_OUTPUTS) {
-        const duty = (level.get(o.enable) ?? 1) * (level.get(o.input) ?? 1);
-        const pin = syntheticChipPin(componentId, o.out);
-        pinManager.triggerPinChange(pin, duty > 0.01);
-        if (typeof pinManager.updatePwm === 'function' && duty > 0 && duty < 1) pinManager.updatePwm(pin, duty);
-      }
-    };
-
-    for (const name of new Set(L293D_OUTPUTS.flatMap((o) => [o.enable, o.input]))) watch(name);
-    update();
-    return () => unsubs.forEach((u) => u());
+PartSimulationRegistry.register(DRV8833_ID, {
+  attachEvents: (_element, simulator, _getArduinoPinHelper, componentId) => {
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const pinManager = (simulator as any).pinManager;
+    if (!pinManager) return () => {};
+    const inputs = ['EEP', ...DRV8833_BRIDGES.flatMap((b) => b.inputs)];
+    return attachDriver(componentId, pinManager, inputs, 0, (level) =>
+      DRV8833_BRIDGES.flatMap(({ inputs: [x, y], outputs: [p, q] }) => [
+        { out: p, duty: level('EEP') * level(x) * (1 - level(y)) },
+        { out: q, duty: level('EEP') * level(y) * (1 - level(x)) },
+      ]),
+    );
   },
 });

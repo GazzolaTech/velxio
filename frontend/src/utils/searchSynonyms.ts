@@ -726,7 +726,7 @@ const CONCEPTS: Concept[] = [
   { en: ['fan'], words: ['ventilador', 'ventilateur', 'lufter', 'ventola', 'ventilatore'] },
   {
     en: ['door', 'lock'],
-    words: ['cerradura', 'fechadura', 'serrure', 'schloss', 'turschloss', 'tur', 'serratura'],
+    words: ['cerradura', 'fechadura', 'trinco', 'serrure', 'schloss', 'turschloss', 'tur', 'serratura'],
   },
   // Places and everyday things: what people call the project they want to
   // build ("estacionamiento inteligente", "riego automatico"). The examples

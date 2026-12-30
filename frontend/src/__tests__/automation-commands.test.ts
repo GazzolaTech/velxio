@@ -20,6 +20,7 @@ import {
   type AutomationState,
 } from '../lib/automationCommands';
 import type { RunActivityState } from '../lib/runActivity';
+import { attachLatch } from '../simulation/latch/latchRuntime';
 import { registerSensorUpdate, unregisterSensorUpdate } from '../simulation/SensorUpdateRegistry';
 import { useCompileLogsStore } from '../store/useCompileLogsStore';
 import { useCompileProgressStore } from '../store/useCompileProgressStore';
@@ -438,6 +439,37 @@ describe('set', () => {
     }
   });
 
+  it('jams a latch and moves it by hand, but not against its motor, and writes nothing in the project', async () => {
+    addPart('latch1', 'motorized-latch');
+    const detach = attachLatch('latch1');
+    const set = (control: string, value: number) =>
+      act([{ do: 'set', component_id: 'latch1', control, value }]);
+    try {
+      await set('position', 70);
+      await set('jam', 2);
+      const [latch] = (await read()).components;
+      expect(latch!.state).toEqual({
+        kind: 'latch', mode: 'two-way', position: 70, moving: 'no', stalled: false,
+        current_ma: 0, peak_ma: 0, limit_open: false, limit_locked: false, jam: 'stuck',
+      });
+      expect(useSimulatorStore.getState().components[0]!.properties).toEqual({});
+
+      useElectricalStore.setState({
+        pinNetMap: new Map([['latch1:M+', 'n0'], ['latch1:M-', '0']]),
+        nodeVoltages: { n0: 6 },
+        branchCurrents: { v_latch1_mot: 0.15 },
+        window: undefined,
+      });
+      const err = await failure(set('position', 0));
+      expect(err.code).toBe('unsupported_action');
+      expect(err.message).toContain('energized');
+      await set('jam', 0);
+    } finally {
+      detach();
+      useElectricalStore.getState().reset();
+    }
+  });
+
   it('refuses a part with nothing to set, and one that is not there', async () => {
     addPart('r1', 'resistor');
     const set = (id: string) => act([{ do: 'set', component_id: id, control: 'value', value: 1 }]);
@@ -473,6 +505,20 @@ describe('read', () => {
     const two = [1, 1, 0, 1, 1, 0, 1, 0];
     addPart('seg', '7segment', {}, { values: [...one, ...two] });
     expect((await read()).components[0]!.state).toMatchObject({ kind: '7segment', text: '1.2' });
+  });
+
+  it('reads what a DRV8833 does from the voltages of its pins', async () => {
+    addPart('drv1', 'motor-driver-drv8833');
+    const pins = { EEP: 5, IN1: 5, IN2: 0, OUT1: 5.9, OUT2: 0.1, VCC: 6 };
+    useElectricalStore.setState({
+      pinNetMap: new Map(Object.keys(pins).map((pin) => [`drv1:${pin}`, pin])),
+      nodeVoltages: pins,
+      window: undefined,
+    });
+    expect((await read()).components[0]!.state).toEqual({
+      kind: 'motor-driver', awake: true, bridge_a: 'forward', bridge_b: 'coast', fault: false,
+    });
+    useElectricalStore.getState().reset();
   });
 
   it('says a graphic display cannot be read', async () => {

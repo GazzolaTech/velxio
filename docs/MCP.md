@@ -165,6 +165,29 @@ Percent-encode special characters in the password (`@` is `%40`). Keep the URL i
 
 A call takes up to 50 steps and stops at the first one that fails. Put an action and the wait for its effect in the same call, so a message that shows only briefly is not missed. `sim_read` lists the actions, keys and controls of each component.
 
+### Motorized latch and DRV8833
+
+A motorized latch (`motorized-latch`) takes three controls in `set`. They act on the running simulation only; Reset brings back what the project has.
+
+| Control | Values |
+|---------|--------|
+| `position` | `0` (open) to `100` (locked). Refused with `unsupported_action` while the motor is energized |
+| `jam` | `0` none, `1` heavy, `2` stuck |
+| `jamAt` | `0` to `100`: where a stuck latch stops |
+
+`sim_read` returns its state:
+
+```json
+{
+  "kind": "latch", "mode": "two-way", "position": 100, "moving": "no", "stalled": false,
+  "current_ma": 0, "peak_ma": 152.3, "limit_open": false, "limit_locked": true, "jam": "none"
+}
+```
+
+`mode` is `two-way` or `pulse` (the motor opens and a spring locks), and `moving` is `opening`, `locking` or `no`. `stalled` becomes true when the motor has pushed for 200 ms without moving. `peak_ma` is the highest current since the motor was last energized.
+
+A DRV8833 (`motor-driver-drv8833`) reads as `{"kind": "motor-driver", "awake": true, "bridge_a": "forward", "bridge_b": "coast", "fault": false}`, each bridge in `coast`, `forward`, `reverse` or `brake`.
+
 ### Good to know
 
 - **Loading replaces the project on screen.** The tab asks you to confirm the first `sim_load` of a session when there is work in it.

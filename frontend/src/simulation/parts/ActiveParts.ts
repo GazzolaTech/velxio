@@ -21,9 +21,11 @@
  *     otherwise reset the solver debounce and silently stop every active-
  *     semiconductor circuit from being simulated.
  *
- * One exception: the L293D. Its outputs are chip-like pads that its part logic
- * (MotorDriverParts.ts) drives from its inputs, so a stepper or anything else
- * that follows a pin works behind it (velxio/velxio-prod#170).
+ * Exceptions: the L293D and the DRV8833, whose outputs are chip-like pads that
+ * their part logic (MotorDriverParts.ts) drives from their inputs, so a stepper
+ * or anything else that follows a pin works behind them
+ * (velxio/velxio-prod#170); and the motorized latch, which has mechanics and
+ * live controls of its own (LatchParts.ts).
  */
 export const ACTIVE_METADATA_IDS: ReadonlySet<string> = new Set([
   // MOSFETs
@@ -43,6 +45,8 @@ export const ACTIVE_METADATA_IDS: ReadonlySet<string> = new Set([
   // Electromechanical / integrated drivers
   'relay',
   'motor-driver-l293d',
+  'motor-driver-drv8833',
+  'motorized-latch',
   // Op-amps
   'opamp-ideal',
   'opamp-lm358',
