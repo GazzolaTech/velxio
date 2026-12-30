@@ -30,7 +30,7 @@ export function looseWirePoints(wire: Wire): Point[] {
     cut -= length;
     pts.pop();
   }
-  return pts;
+  return pts.map(({ x, y }) => ({ x, y }));
 }
 
 /** Where its tag goes: the middle of its longest straight stretch. */

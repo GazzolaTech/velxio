@@ -19,7 +19,9 @@ class SlowSocket {
   onmessage: ((e: { data: string }) => void) | null = null;
   onclose: ((e: unknown) => void) | null = null;
   onerror: ((e: unknown) => void) | null = null;
-  constructor(public url: string) {
+  url: string;
+  constructor(url: string) {
+    this.url = url;
     SlowSocket.all.push(this);
   }
   send() {}

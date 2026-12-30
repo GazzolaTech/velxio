@@ -123,7 +123,7 @@ describe('latch runtime', () => {
     expect(view()).toMatchObject({ position: 0, limitOpen: false, limitOpenFault: 'never' });
     expect(latchCircuitOf(ID)).toMatchObject({ limitOpen: false });
     expect(rebuilds).toBeGreaterThan(0);
-    dispatchSensorUpdate(ID, { limitOpenFault: 'none', limitLockedFault: 'always' });
+    dispatchSensorUpdate(ID, { limitOpenFault: 'none' as never, limitLockedFault: 'always' as never });
     expect(view()).toMatchObject({ limitOpen: true, limitLocked: true, limitLockedFault: 'always' });
 
     detach();
