@@ -588,7 +588,7 @@ describe('QEMU STM32 board: a browser SPI part that answers (microSD card)', () 
       while (cleanups.length) cleanups.pop()!();
       const withCard = await stm32SdBegin(true);
       const aboutTheCard = withCard.sentAtRun.filter((f) => !without.sentAtRun.includes(f));
-      const told = /\[Velxio\]/.test(withCard.notes) || withCard.gaps > 0;
+      const told = /\[GazzolaLab\]/.test(withCard.notes) || withCard.gaps > 0;
       expect(
         aboutTheCard.length > 0 || told,
         `frames only the card run sent at Run: ${aboutTheCard.length}, notes: ${JSON.stringify(withCard.notes)}, part gaps: ${withCard.gaps}`,

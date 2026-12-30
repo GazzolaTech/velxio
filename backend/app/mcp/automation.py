@@ -46,7 +46,7 @@ _transport: httpx.AsyncBaseTransport | None = None
 Session = Annotated[
     str,
     Field(
-        description="Session code (vlx_…) shown in the Velxio editor after the user activates "
+        description="Session code (vlx_…) shown in the GazzolaLab editor after the user activates "
         "agent control. Ask the user for it; it cannot be guessed or created from here."
     ),
 ]
@@ -116,14 +116,14 @@ def _read_reply(response: httpx.Response) -> dict[str, Any]:
     # Not our API: a proxy in front of it, or a Velxio without this feature.
     status = response.status_code
     if status == 413:
-        return _error("too_large", "A proxy in front of Velxio refused the size of the command.")
+        return _error("too_large", "A proxy in front of GazzolaLab refused the size of the command.")
     if status in (401, 403):
         hint = "Check the user and password in VELXIO_API_URL."
     elif status == 404:
-        hint = "Check the path in VELXIO_API_URL (it ends in /api) and the Velxio version."
+        hint = "Check the path in VELXIO_API_URL (it ends in /api) and the GazzolaLab version."
     else:
-        hint = "Check VELXIO_API_URL and the proxy in front of Velxio."
-    return _error("api_unreachable", f"Unexpected answer from the Velxio API (HTTP {status}). {hint}")
+        hint = "Check VELXIO_API_URL and the proxy in front of GazzolaLab."
+    return _error("api_unreachable", f"Unexpected answer from the GazzolaLab API (HTTP {status}). {hint}")
 
 
 async def _command(
@@ -135,7 +135,7 @@ async def _command(
     if not SESSION_CODE.fullmatch(code):
         return _error(
             "session_not_found",
-            "That is not a Velxio session code. Ask the user to activate agent control in the "
+            "That is not a GazzolaLab session code. Ask the user to activate agent control in the "
             "editor and share the code it shows (it starts with vlx_).",
         )
     if not 1 <= timeout_s <= MAX_TIMEOUT_S:
@@ -161,12 +161,12 @@ async def _command(
                 headers={"Content-Type": "application/json", "X-Velxio-Session": code},
             )
     except httpx.ReadTimeout:
-        return _error("timeout", "The Velxio API did not answer in time.")
+        return _error("timeout", "The GazzolaLab API did not answer in time.")
     except (httpx.HTTPError, httpx.InvalidURL):
         # The exception may quote the URL; the message must not.
         return _error(
             "api_unreachable",
-            "Could not reach the Velxio API. Check that Velxio is running and that "
+            "Could not reach the GazzolaLab API. Check that GazzolaLab is running and that "
             "VELXIO_API_URL points at its /api.",
         )
     return _read_reply(response)
@@ -295,7 +295,7 @@ async def sim_load(
     ],
 ) -> dict[str, Any]:
     """
-    Open a .vlx project in the user's Velxio tab, REPLACING what is on screen.
+    Open a .vlx project in the user's GazzolaLab tab, REPLACING what is on screen.
 
     The tab may ask the user to confirm first (error code user_declined if they
     refuse). It must be visible (tab_hidden otherwise). The project is loaded
@@ -323,7 +323,7 @@ async def sim_control(
     timeout_s: TimeoutS = DEFAULT_TIMEOUT_S,
 ) -> dict[str, Any]:
     """
-    Run, stop or reset the simulation open in the user's Velxio tab.
+    Run, stop or reset the simulation open in the user's GazzolaLab tab.
 
     - run: compiles if needed, then starts. If it is already running, nothing
       restarts. A long compilation returns phase "compiling", which is not an
@@ -355,7 +355,7 @@ async def sim_read(
     ] = None,
 ) -> dict[str, Any]:
     """
-    Read the simulation open in the user's Velxio tab, without changing it.
+    Read the simulation open in the user's GazzolaLab tab, without changing it.
 
     Returns:
       - phase: stopped, compiling or running

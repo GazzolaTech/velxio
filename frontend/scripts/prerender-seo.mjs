@@ -59,7 +59,8 @@ if (process.env.VITE_DESKTOP) {
 }
 
 const baseHtml = readFileSync(join(distDir, 'index.html'), 'utf-8');
-const DOMAIN = 'https://velxio.dev';
+// Addresses are relative: this copy can be served from any host.
+const DOMAIN = '';
 
 // ── Mock browser globals for SSR ────────────────────────────────────────────
 // Zustand's persist middleware and some components access these at import time.

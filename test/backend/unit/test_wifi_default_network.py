@@ -105,7 +105,7 @@ class TheCompileLogSaysSo(unittest.TestCase):
         self.assertIn('WiFi.begin("Velxio-GUEST", "", 6)',
                       (main / 'sketch.ino.cpp').read_text(encoding='utf-8'))
         self.assertEqual(self._notes(lines), [
-            '[velxio] SSID "MyHomeNet" is not part of the emulated network; '
+            '[GazzolaLab] SSID "MyHomeNet" is not part of the emulated network; '
             'this build connects to "Velxio-GUEST" instead (open, no password)\n',
         ])
 
@@ -131,9 +131,9 @@ class TheCompileLogSaysSo(unittest.TestCase):
         )}])
         self.addCleanup(td.cleanup)
         self.assertEqual(self._notes(lines), [
-            '[velxio] SSID "Cafe" is not part of the emulated network; '
+            '[GazzolaLab] SSID "Cafe" is not part of the emulated network; '
             'this build connects to "Velxio-GUEST" instead (open, no password)\n',
-            '[velxio] SSID "Office" is not part of the emulated network; '
+            '[GazzolaLab] SSID "Office" is not part of the emulated network; '
             'this build connects to "Velxio-GUEST" instead (open, no password)\n',
         ])
 

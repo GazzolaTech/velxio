@@ -152,7 +152,7 @@ def _artifact_load(key: str) -> dict | None:
 
 
 _SIZE_LINE = re.compile(
-    r"^\s*(Sketch uses .*|Global variables use .*|\[velxio\] The WiFi networks? in the code .*)$",
+    r"^\s*(Sketch uses .*|Global variables use .*|\[(?:GazzolaLab|velxio)\] The WiFi networks? in the code .*)$",
     re.MULTILINE,
 )
 

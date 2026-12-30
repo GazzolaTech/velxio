@@ -27,7 +27,7 @@
         "title": "Pesquisar e instalar bibliotecas Arduino",
         "label": "Bibliotecas"
       },
-      "import": "Importar projeto (.vlx Velxio ou .zip Wokwi)",
+      "import": "Importar projeto (.vlx GazzolaLab ou .zip Wokwi)",
       "export": "Exportar o projeto atual como um arquivo .zip",
       "uploadFirmware": "Carregar firmware (.hex, .bin, .elf, .uf2, .ihex) para bypassar compilação",
       "toggleConsole": "Alternar Console de Saída",
@@ -352,8 +352,8 @@
       "clear": "Limpar saída",
       "close": "Fechar",
       "empty": "Nenhuma saída de compilação ainda. Clique em Compilar para começar.",
-      "bluetooth": "O Velxio não simula o Bluetooth desta placa: o programa vai parar no ponto em que o liga. O WiFi funciona.",
-      "bluetoothNoRadio": "O ESP32-P4 não tem rádio próprio, e o Velxio não simula o Bluetooth do chip que o acompanha: ligá-lo vai falhar. O WiFi funciona."
+      "bluetooth": "O GazzolaLab não simula o Bluetooth desta placa: o programa vai parar no ponto em que o liga. O WiFi funciona.",
+      "bluetoothNoRadio": "O ESP32-P4 não tem rádio próprio, e o GazzolaLab não simula o Bluetooth do chip que o acompanha: ligá-lo vai falhar. O WiFi funciona."
     },
     "compileProgress": {
       "compiling": "Compilando {{board}}…",
@@ -509,6 +509,12 @@
     "format": {
       "failed": "Não foi possível formatar o arquivo"
     },
+    "about": {
+      "basedOn": "Baseado no Velxio",
+      "author": "Autor:",
+      "license": "Licença:",
+      "sourceCode": "Código:"
+    },
     "menu": {
       "file": "Arquivo",
       "edit": "Editar",
@@ -527,9 +533,8 @@
       "toggleExplorer": "Explorador de arquivos",
       "toggleConsole": "Console de saída",
       "toggleScope": "Osciloscópio / Analisador lógico",
-      "home": "Página inicial do Velxio",
-      "about": "Sobre o Velxio",
-      "discord": "Comunidade no Discord",
+      "documentation": "Documentação do Velxio",
+      "about": "Sobre o GazzolaLab",
       "github": "Repositório no GitHub",
       "compile": "Compilar",
       "run": "Executar",

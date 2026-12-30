@@ -22,9 +22,9 @@ import {
 const TEMPLATE = readFileSync(new URL('../../index.html', import.meta.url), 'utf-8');
 
 const page = {
-  title: 'ESP32: 1.3" OLED & "$1" demo | Velxio',
+  title: 'ESP32: 1.3" OLED & "$1" demo | GazzolaLab',
   description: 'Shows <b>"Hello"</b> on a 1.3" display. Costs $& and $1.',
-  url: 'https://velxio.dev/examples/esp32-oled',
+  url: '/examples/esp32-oled',
 };
 const docOf = (html: string) => new JSDOM(html).window.document;
 const meta = (doc: Document, name: string) =>
@@ -43,12 +43,12 @@ describe('setPageHead', () => {
   it('gives the page its own canonical, with the slash the server redirects to', () => {
     const doc = docOf(setPageHead(TEMPLATE, page));
     const links = [...doc.querySelectorAll('link[rel="canonical"]')].map((l) => l.getAttribute('href'));
-    expect(links).toEqual(['https://velxio.dev/examples/esp32-oled/']);
-    expect(meta(doc, 'og:url')).toBe('https://velxio.dev/examples/esp32-oled/');
+    expect(links).toEqual(['/examples/esp32-oled/']);
+    expect(meta(doc, 'og:url')).toBe('/examples/esp32-oled/');
     // ...and replaces one that is already there.
-    const again = docOf(setPageHead(setPageHead(TEMPLATE, page), { ...page, url: 'https://velxio.dev/editor/' }));
+    const again = docOf(setPageHead(setPageHead(TEMPLATE, page), { ...page, url: '/editor/' }));
     expect([...again.querySelectorAll('link[rel="canonical"]')].map((l) => l.getAttribute('href'))).toEqual([
-      'https://velxio.dev/editor/',
+      '/editor/',
     ]);
   });
 
@@ -56,15 +56,22 @@ describe('setPageHead', () => {
     const sized = docOf(
       setPageHead(TEMPLATE, { ...page, image: { url: '/api/og/x.png', width: 1200, height: 720, type: 'image/png' } }),
     );
-    expect(meta(sized, 'og:image')).toBe('https://velxio.dev/api/og/x.png');
-    expect(meta(sized, 'twitter:image')).toBe('https://velxio.dev/api/og/x.png');
+    expect(meta(sized, 'og:image')).toBe('/api/og/x.png');
+    expect(meta(sized, 'twitter:image')).toBe('/api/og/x.png');
     expect(meta(sized, 'og:image:height')).toBe('720');
     const bare = docOf(setPageHead(TEMPLATE, { ...page, image: { url: '/t/x.webp', type: 'image/webp' } }));
-    expect(meta(bare, 'og:image')).toBe('https://velxio.dev/t/x.webp');
+    expect(meta(bare, 'og:image')).toBe('/t/x.webp');
     expect(meta(bare, 'og:image:type')).toBe('image/webp');
     expect(meta(bare, 'og:image:width')).toBeUndefined();
     // No picture of its own: the template's, untouched.
     expect(meta(docOf(setPageHead(TEMPLATE, page)), 'og:image')).toBe(meta(docOf(TEMPLATE), 'og:image'));
+  });
+
+  it('does not say that this copy is velxio.dev', () => {
+    const doc = docOf(setPageHead(TEMPLATE, page));
+    for (const el of doc.head.querySelectorAll('meta, link')) {
+      expect(el.getAttribute('content') ?? el.getAttribute('href') ?? '').not.toContain('velxio.dev');
+    }
   });
 
   it('keeps a page out of the index only when asked', () => {

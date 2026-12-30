@@ -47,7 +47,7 @@ describe('a line of the simulator in a serial monitor', () => {
     appendSimulatorNote(id, 'the panel refreshed blank');
     appendHardwareSerial(id, 'two');
     nextFrame();
-    const all = 'one \r\n[Velxio] the panel refreshed blank\r\ntwo';
+    const all = 'one \r\n[GazzolaLab] the panel refreshed blank\r\ntwo';
     expect(shown(id)).toBe(all);
     expect(store().serialOutput).toBe(all);
     expect(heard).toEqual(['one ', 'note: the panel refreshed blank', 'two']);
@@ -57,7 +57,7 @@ describe('a line of the simulator in a serial monitor', () => {
     const id = store().activeBoardId!;
     const other = store().addBoard('arduino-uno', 400, 0);
     appendSimulatorNote(other, 'of the other');
-    expect(shown(other)).toBe('\r\n[Velxio] of the other\r\n');
+    expect(shown(other)).toBe('\r\n[GazzolaLab] of the other\r\n');
     expect(shown(id)).toBe('');
     expect(store().serialOutput).toBe('');
   });
@@ -71,14 +71,14 @@ describe('a line of the simulator in a serial monitor', () => {
     appendHardwareSerial(id, 'abc');
     appendSimulatorNote(id, 'a note');
     nextFrame();
-    expect(shown(id)).toBe('???\r\n[Velxio] a note\r\n');
+    expect(shown(id)).toBe('???\r\n[GazzolaLab] a note\r\n');
   });
 
   it('says why a start was refused, as an error', () => {
     vi.spyOn(console, 'error').mockImplementation(() => {});
     const id = store().addBoard('no-such-board' as never, 400, 0);
     store().startBoard(id);
-    expect(shown(id)).toMatch(/\[Velxio\] The board "no-such-board"/);
+    expect(shown(id)).toMatch(/\[GazzolaLab\] The board "no-such-board"/);
     expect(heard).toHaveLength(1);
     expect(heard[0]).toMatch(/^error: The board "no-such-board"/);
   });
@@ -90,6 +90,6 @@ describe('a line of the simulator in a serial monitor', () => {
     });
     const id = store().activeBoardId!;
     appendSimulatorNote(id, 'a note');
-    expect(shown(id)).toBe('\r\n[Velxio] a note\r\n');
+    expect(shown(id)).toBe('\r\n[GazzolaLab] a note\r\n');
   });
 });

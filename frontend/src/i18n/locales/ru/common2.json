@@ -27,7 +27,7 @@
         "title": "Поиск и установка библиотек Arduino",
         "label": "Библиотеки"
       },
-      "import": "Импорт проекта (.vlx Velxio или .zip Wokwi)",
+      "import": "Импорт проекта (.vlx GazzolaLab или .zip Wokwi)",
       "export": "Экспорт текущего проекта в .zip",
       "uploadFirmware": "Загрузить прошивку (.hex, .bin, .elf, .uf2, .ihex) для обхода компиляции",
       "toggleConsole": "Переключить консоль вывода",
@@ -364,8 +364,8 @@
       "clear": "Очистить вывод",
       "close": "Закрыть",
       "empty": "Вывода компиляции пока нет. Нажмите «Компилировать», чтобы начать.",
-      "bluetooth": "Velxio не симулирует Bluetooth этой платы: программа остановится там, где включает его. WiFi работает.",
-      "bluetoothNoRadio": "У ESP32-P4 нет собственного радиомодуля, а Bluetooth чипа рядом с ним Velxio не симулирует: включить его не получится. WiFi работает."
+      "bluetooth": "GazzolaLab не симулирует Bluetooth этой платы: программа остановится там, где включает его. WiFi работает.",
+      "bluetoothNoRadio": "У ESP32-P4 нет собственного радиомодуля, а Bluetooth чипа рядом с ним GazzolaLab не симулирует: включить его не получится. WiFi работает."
     },
     "compileProgress": {
       "compiling": "Компиляция {{board}}…",
@@ -523,6 +523,12 @@
     "format": {
       "failed": "Не удалось отформатировать файл"
     },
+    "about": {
+      "basedOn": "Основано на Velxio",
+      "author": "Автор:",
+      "license": "Лицензия:",
+      "sourceCode": "Исходный код:"
+    },
     "menu": {
       "file": "Файл",
       "edit": "Правка",
@@ -541,9 +547,8 @@
       "toggleExplorer": "Проводник файлов",
       "toggleConsole": "Консоль вывода",
       "toggleScope": "Осциллограф / Логический анализатор",
-      "home": "Главная Velxio",
-      "about": "О Velxio",
-      "discord": "Сообщество в Discord",
+      "documentation": "Документация Velxio",
+      "about": "О GazzolaLab",
       "github": "Репозиторий на GitHub",
       "compile": "Компилировать",
       "run": "Запустить",

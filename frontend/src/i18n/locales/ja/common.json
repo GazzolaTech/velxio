@@ -12,7 +12,6 @@
       "pricing": "料金",
       "blog": "ブログ",
       "github": "GitHub",
-      "discord": "Discord",
       "classroom": "学校向け"
     },
     "auth": {
@@ -256,18 +255,18 @@
     }
   },
   "starBanner": {
-    "ariaLabel": "GitHubでVelxioにスターを付ける",
-    "title": "Velxioを気に入っていますか？",
+    "ariaLabel": "GitHubでGazzolaLabにスターを付ける",
+    "title": "GazzolaLabを気に入っていますか？",
     "body": "GitHubで⭐を付けると、より多くの開発者がこのプロジェクトを発見できます—たった2秒で完了します！",
     "title2": "ちょっとしたお願いです",
-    "body2": "Velxio は無料のオープンソースです。GitHub でスターを付けることが、プロジェクトを応援し、より多くの人に見つけてもらう一番簡単な方法です。",
+    "body2": "GazzolaLab は無料のオープンソースです。GitHub でスターを付けることが、プロジェクトを応援し、より多くの人に見つけてもらう一番簡単な方法です。",
     "cta": "GitHubでスターを付ける",
     "dismiss": "閉じる"
   },
   "auth": {
     "login": {
       "title": "サインイン",
-      "subtitle": "Velxioに続ける",
+      "subtitle": "GazzolaLabに続ける",
       "email": "メール",
       "password": "パスワード",
       "signIn": "サインイン",
@@ -311,7 +310,7 @@
       "updateFailed": "公開設定を更新できませんでした。もう一度お試しください。",
       "visibility": {
         "publicLabel": "公開",
-        "publicHint": "誰でもvelxio.devでこのプロジェクトを見つけられます。",
+        "publicHint": "誰でもGazzolaLabでこのプロジェクトを見つけられます。",
         "unlistedLabel": "限定公開",
         "unlistedHint": "検索やギャラリーに表示されず、共有リンク経由でのみアクセス可能です。",
         "privateLabel": "非公開",

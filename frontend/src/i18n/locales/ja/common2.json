@@ -27,7 +27,7 @@
         "title": "Arduinoライブラリを検索してインストール",
         "label": "ライブラリ"
       },
-      "import": "プロジェクトをインポート (.vlx Velxio または .zip Wokwi)",
+      "import": "プロジェクトをインポート (.vlx GazzolaLab または .zip Wokwi)",
       "export": "現在のプロジェクトを.zipファイルとしてエクスポート",
       "uploadFirmware": "ファームウェアをアップロード (.hex, .bin, .elf, .uf2, .ihex) してコンパイルをバイパス",
       "toggleConsole": "出力コンソールの表示切替",
@@ -352,8 +352,8 @@
       "clear": "出力をクリア",
       "close": "閉じる",
       "empty": "まだコンパイル出力がありません。「コンパイル」をクリックして開始してください。",
-      "bluetooth": "Velxio はこのボードの Bluetooth をシミュレートしません。プログラムは Bluetooth を有効にする箇所で停止します。WiFi は使えます。",
-      "bluetoothNoRadio": "ESP32-P4 自体には無線機能がなく、Velxio は併載チップの Bluetooth をシミュレートしません。Bluetooth の有効化は失敗します。WiFi は使えます。"
+      "bluetooth": "GazzolaLab はこのボードの Bluetooth をシミュレートしません。プログラムは Bluetooth を有効にする箇所で停止します。WiFi は使えます。",
+      "bluetoothNoRadio": "ESP32-P4 自体には無線機能がなく、GazzolaLab は併載チップの Bluetooth をシミュレートしません。Bluetooth の有効化は失敗します。WiFi は使えます。"
     },
     "compileProgress": {
       "compiling": "{{board}} をコンパイル中…",
@@ -509,6 +509,12 @@
     "format": {
       "failed": "ファイルをフォーマットできませんでした"
     },
+    "about": {
+      "basedOn": "Velxio をベースにしています",
+      "author": "作者:",
+      "license": "ライセンス:",
+      "sourceCode": "ソースコード:"
+    },
     "menu": {
       "file": "ファイル",
       "edit": "編集",
@@ -527,9 +533,8 @@
       "toggleExplorer": "ファイルエクスプローラー",
       "toggleConsole": "出力コンソール",
       "toggleScope": "オシロスコープ / ロジックアナライザー",
-      "home": "Velxio ホーム",
-      "about": "Velxio について",
-      "discord": "Discord コミュニティ",
+      "documentation": "Velxio のドキュメント",
+      "about": "GazzolaLab について",
       "github": "GitHub リポジトリ",
       "compile": "コンパイル",
       "run": "実行",

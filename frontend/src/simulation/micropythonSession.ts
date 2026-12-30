@@ -392,7 +392,7 @@ export class MicroPythonSession {
     const n = this.program.files.length;
     if (n > 0) {
       this.notice(
-        `[velxio] uploading ${n} file${n === 1 ? '' : 's'} to the board filesystem ` +
+        `[GazzolaLab] uploading ${n} file${n === 1 ? '' : 's'} to the board filesystem ` +
           `(${this.totalBytes} bytes, ${steps.length} steps)`,
       );
     }
@@ -484,7 +484,7 @@ export class MicroPythonSession {
       // its output belongs to the user, not to us.
       const ms = Date.now() - this.startedAt;
       if (this.program.files.length > 0) {
-        this.notice(`[velxio] upload complete in ${(ms / 1000).toFixed(1)}s - starting program`);
+        this.notice(`[GazzolaLab] upload complete in ${(ms / 1000).toFixed(1)}s - starting program`);
       }
       this.outbox = Array.from(new TextEncoder().encode(this.steps[this.stepIndex].code));
       this._state = 'running';
@@ -503,7 +503,7 @@ export class MicroPythonSession {
     }
     this._state = 'failed';
     console.error(`[${this.tag}] upload failed: ${reason}`);
-    this.notice(`[velxio] could not load the project onto the board - ${reason}`);
+    this.notice(`[GazzolaLab] could not load the project onto the board - ${reason}`);
     this.onFailed?.(reason);
   }
 

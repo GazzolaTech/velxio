@@ -17,7 +17,7 @@ const NOTES: ReadonlyArray<{ marker: string; note: string }> = [
   {
     marker: '0x300a: ESP_ERR_WIFI_SSID',
     note:
-      '[velxio] This firmware asked to connect with no SSID (or an invalid one). ' +
+      '[GazzolaLab] This firmware asked to connect with no SSID (or an invalid one). ' +
       'WiFi.begin() without arguments reuses credentials saved in the chip’s flash (NVS) ' +
       'by a previous firmware — the simulator’s flash starts blank, so there is nothing ' +
       'to reuse. Pass them explicitly: WiFi.begin("Velxio-GUEST", "").',

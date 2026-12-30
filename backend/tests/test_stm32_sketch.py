@@ -89,7 +89,7 @@ def test_only_an_stm32_build_gets_it(monkeypatch, fqbn: str, added: bool):
     monkeypatch.setattr(arduino_cli, "materialize_library_scope", lambda *_a, **_k: None)
     out = asyncio.run(service.compile([{"name": "sketch.ino", "content": TFT}], fqbn))
     assert seen["header"] is added
-    assert ("[velxio] building with an empty wiring_private.h" in (out["stdout"] or "")) is added
+    assert ("[GazzolaLab] building with an empty wiring_private.h" in (out["stdout"] or "")) is added
 
 
 BLUE_PILL = "STMicroelectronics:stm32:GenF1:pnum=BLUEPILL_F103C8"
@@ -172,7 +172,7 @@ def test_what_an_stm32_has_on_its_usb(options, code: str, usb: str | None):
     # The log says it when nobody chose.
     chosen = isinstance((options or {}).get("usb"), str) and options["usb"] in ("CDCgen", "HID", "none")
     assert len(notes) == (1 if usb and not chosen else 0)
-    assert all(note.startswith("[velxio] ") and "Board Options" in note for note in notes)
+    assert all(note.startswith("[GazzolaLab] ") and "Board Options" in note for note in notes)
 
 
 def test_a_header_of_the_project_and_its_notes_are_not_the_cores():

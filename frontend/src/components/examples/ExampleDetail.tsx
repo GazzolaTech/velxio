@@ -110,7 +110,7 @@ export const ExampleDetail: React.FC<Props> = ({ view, drawing }) => {
     <ExamplePageFrame>
       <main className="exd-main">
         <nav className="exd-breadcrumb" aria-label="Breadcrumb">
-          <Link to={localize('/')}>Velxio</Link>
+          <Link to={localize('/')}>GazzolaLab</Link>
           {' / '}
           <Link to={localize('/examples/')}>{t('examples.detail.examples')}</Link>
           {' / '}

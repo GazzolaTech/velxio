@@ -74,7 +74,7 @@ def _wasi_advice(name: str) -> str:
 
 NO_CHIP_SETUP = (
     "The chip has no chip_setup function, so the simulator cannot start it. "
-    "A Velxio chip defines void chip_setup(void); a chip written for Wokwi includes "
+    "A GazzolaLab chip defines void chip_setup(void); a chip written for Wokwi includes "
     "wokwi-api.h and defines void chip_init(void). In C++ the function goes inside "
     'extern "C" { }.'
 )
@@ -82,7 +82,7 @@ NO_CHIP_SETUP = (
 TWO_CHIP_SETUPS = (
     "The chip exports two functions named chip_setup, so no simulator can load it. "
     "In a chip written for Wokwi (it includes wokwi-api.h) the entry point is chip_init: "
-    'remove export_name("chip_setup") from it. A Velxio chip defines chip_setup once.'
+    'remove export_name("chip_setup") from it. A GazzolaLab chip defines chip_setup once.'
 )
 
 NO_CHIP_INIT = (

@@ -33,6 +33,6 @@ describe('pushbutton datasheet (velxio/velxio-prod#148)', () => {
   it('does not tell the reader the simulated button bounces', () => {
     expect(DOC).not.toMatch(/It bounces on press/i);
     expect(DOC).toMatch(/real button bounces/i);
-    expect(DOC).toMatch(/Velxio's (button|switch)[^.]*\bclean/i);
+    expect(DOC).toMatch(/GazzolaLab's (button|switch)[^.]*\bclean/i);
   });
 });

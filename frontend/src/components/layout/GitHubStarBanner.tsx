@@ -1,8 +1,7 @@
 import React from 'react';
 import { useTranslation } from 'react-i18next';
+import { SOURCE_URL } from '../../lib/sourceUrl';
 import './GitHubStarBanner.css';
-
-const GITHUB_URL = 'https://github.com/davidmonterocrespo24/velxio';
 
 interface Props {
   onClose: () => void;
@@ -29,7 +28,7 @@ export const GitHubStarBanner: React.FC<Props> = ({ onClose, onStarClick, round 
         <strong>{t(titleKey)}</strong>
         <p>{t(bodyKey)}</p>
         <a
-          href={GITHUB_URL}
+          href={SOURCE_URL}
           target="_blank"
           // No noreferrer: GitHub's traffic page counts these visits by
           // referrer, and without it every click shows up as "direct".

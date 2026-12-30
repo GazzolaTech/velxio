@@ -12,7 +12,6 @@
       "pricing": "Preços",
       "blog": "Blog",
       "github": "GitHub",
-      "discord": "Discord",
       "classroom": "Para escolas"
     },
     "auth": {
@@ -256,18 +255,18 @@
     }
   },
   "starBanner": {
-    "ariaLabel": "Favoritar Velxio no GitHub",
-    "title": "Gostando do Velxio?",
+    "ariaLabel": "Favoritar GazzolaLab no GitHub",
+    "title": "Gostando do GazzolaLab?",
     "body": "Uma ⭐ no GitHub ajuda mais desenvolvedores a descobrirem o projeto — leva apenas 2 segundos!",
     "title2": "Um favor rápido?",
-    "body2": "O Velxio é gratuito e de código aberto. Uma estrela no GitHub é a forma mais simples de apoiá-lo e ajudar mais pessoas a descobrirem o projeto.",
+    "body2": "O GazzolaLab é gratuito e de código aberto. Uma estrela no GitHub é a forma mais simples de apoiá-lo e ajudar mais pessoas a descobrirem o projeto.",
     "cta": "Favoritar no GitHub",
     "dismiss": "Dispensar"
   },
   "auth": {
     "login": {
       "title": "Entrar",
-      "subtitle": "para continuar no Velxio",
+      "subtitle": "para continuar no GazzolaLab",
       "email": "Email",
       "password": "Senha",
       "signIn": "Entrar",
@@ -311,7 +310,7 @@
       "updateFailed": "Não foi possível alterar a visibilidade — tente novamente.",
       "visibility": {
         "publicLabel": "Público",
-        "publicHint": "Qualquer pessoa pode encontrar este projeto em velxio.dev.",
+        "publicHint": "Qualquer pessoa pode encontrar este projeto no GazzolaLab.",
         "unlistedLabel": "Não listado",
         "unlistedHint": "Oculto da busca e da galeria — acessível apenas pelo link.",
         "privateLabel": "Privado",

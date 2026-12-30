@@ -30,13 +30,14 @@ import { exampleJsonLd, exampleSeoDescription, exampleSeoTitle } from '../utils/
 import { exampleView } from '../utils/exampleView';
 import { useSEO } from '../utils/useSEO';
 
-const DOMAIN = 'https://velxio.dev';
+// Addresses are relative: this copy can be served from any host.
+const DOMAIN = '';
 
 const NotFound: React.FC<{ id: string }> = ({ id }) => {
   const { t } = useTranslation();
   const localize = useLocalizedHref();
   useSEO({
-    title: 'Example not found | Velxio',
+    title: 'Example not found | GazzolaLab',
     description: 'This example was not found.',
     url: `${DOMAIN}/examples/${id}`,
     noindex: true,

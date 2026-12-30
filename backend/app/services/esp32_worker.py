@@ -551,7 +551,7 @@ def _explain_pif_fault(chunk: bytes) -> str | None:
     addr = int(m.group(1), 16)
     where = ('the WiFi MAC' if any(lo <= addr < hi for lo, hi in _WIFI_MAC_RANGES)
              else 'a peripheral')
-    return (f'\r\n[velxio] That panic is not a bug in your sketch: the firmware '
+    return (f'\r\n[GazzolaLab] That panic is not a bug in your sketch: the firmware '
             f'read {where} at 0x{addr:08x}, which this emulated machine does not '
             f'provide. Nothing is mapped there, so the CPU faulted.\r\n')
 

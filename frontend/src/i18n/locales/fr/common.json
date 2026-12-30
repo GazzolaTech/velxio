@@ -12,7 +12,6 @@
       "pricing": "Tarifs",
       "blog": "Blog",
       "github": "GitHub",
-      "discord": "Discord",
       "classroom": "Pour les écoles"
     },
     "auth": {
@@ -256,18 +255,18 @@
     }
   },
   "starBanner": {
-    "ariaLabel": "Mettre une étoile à Velxio sur GitHub",
-    "title": "Vous appréciez Velxio ?",
+    "ariaLabel": "Mettre une étoile à GazzolaLab sur GitHub",
+    "title": "Vous appréciez GazzolaLab ?",
     "body": "Une ⭐ sur GitHub aide plus de développeurs à découvrir le projet — cela ne prend que 2 secondes !",
     "title2": "Un petit service ?",
-    "body2": "Velxio est gratuit et open source. Une étoile sur GitHub est le moyen le plus simple de le soutenir et d'aider davantage de personnes à le découvrir.",
+    "body2": "GazzolaLab est gratuit et open source. Une étoile sur GitHub est le moyen le plus simple de le soutenir et d'aider davantage de personnes à le découvrir.",
     "cta": "Mettre une étoile sur GitHub",
     "dismiss": "Ignorer"
   },
   "auth": {
     "login": {
       "title": "Connexion",
-      "subtitle": "pour continuer sur Velxio",
+      "subtitle": "pour continuer sur GazzolaLab",
       "email": "Email",
       "password": "Mot de passe",
       "signIn": "Se connecter",
@@ -311,7 +310,7 @@
       "updateFailed": "Impossible de mettre à jour la visibilité — veuillez réessayer.",
       "visibility": {
         "publicLabel": "Public",
-        "publicHint": "Tout le monde peut trouver ce projet sur velxio.dev.",
+        "publicHint": "Tout le monde peut trouver ce projet sur GazzolaLab.",
         "unlistedLabel": "Non listé",
         "unlistedHint": "Caché de la recherche et de la galerie — accessible uniquement via le lien de partage.",
         "privateLabel": "Privé",

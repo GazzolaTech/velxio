@@ -208,7 +208,7 @@ function validatePayload(data: unknown): VlxPayload {
   }
   if (data.format !== VLX_FORMAT) {
     throw new VlxParseError(
-      `Not a Velxio project file (expected format="${VLX_FORMAT}", got ${JSON.stringify(
+      `Not a GazzolaLab project file (expected format="${VLX_FORMAT}", got ${JSON.stringify(
         data.format,
       )}).`,
     );
@@ -218,7 +218,7 @@ function validatePayload(data: unknown): VlxPayload {
   }
   if (data.version > VLX_VERSION) {
     throw new VlxParseError(
-      `This file uses .vlx format version ${data.version}, but this Velxio supports up to v${VLX_VERSION}. Update Velxio to open it.`,
+      `This file uses .vlx format version ${data.version}, but this GazzolaLab supports up to v${VLX_VERSION}. Update GazzolaLab to open it.`,
     );
   }
   if (!Array.isArray(data.boards)) {

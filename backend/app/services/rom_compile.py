@@ -103,7 +103,7 @@ async def compile_rom(source: str, target: Target, fmt: Format) -> dict:
         return {
             "success": False, "rom_base64": None, "byte_size": 0, "stderr": "",
             "error": (
-                f"This program is {len(source):,} characters long; Velxio builds "
+                f"This program is {len(source):,} characters long; GazzolaLab builds "
                 f"chip programs of up to {MAX_SOURCE_CHARS:,} characters."
             ),
         }

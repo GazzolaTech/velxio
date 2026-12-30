@@ -247,8 +247,8 @@ describe('an STM32 board on an engine in the tab', () => {
     engine.onSerialData!('a', 1);
     engine.onNote!('a note');
     engine.onSerialData!('b', 1);
-    await monitor(id, 'b');
-    expect(boardOf(id).serialOutput).toBe('a\r\n[Velxio] a note\r\nb');
+    await monitor(id, 'a note\r\nb');
+    expect(boardOf(id).serialOutput).toBe('a\r\n[GazzolaLab] a note\r\nb');
     expect(raw.join('')).toBe('ab');
     expect(notes).toEqual([{ kind: 'note', text: 'a note' }]);
   });
@@ -311,7 +311,7 @@ describe('an STM32 board on an engine in the tab', () => {
     engine.onError!('No sessions left.');
     expect(boardOf(id).running).toBe(false);
     expect(engine.connected).toBe(false);
-    expect(boardOf(id).serialOutput).toContain('[Velxio] No sessions left.');
+    expect(boardOf(id).serialOutput).toContain('[GazzolaLab] No sessions left.');
     expect(raw).toEqual([]);
     expect(notes).toEqual([{ kind: 'error', text: 'No sessions left.' }]);
     store.resetBoard(id);
@@ -339,7 +339,7 @@ describe('an STM32 board on an engine in the tab', () => {
     const message = 'HardFault: undefined instruction (PC 0x08000100).';
     engine.onNote!(message);
     engine.onCrash!({ message });
-    expect(boardOf(id).serialOutput).toBe(`\r\n[Velxio] ${message}\r\n`);
+    expect(boardOf(id).serialOutput).toBe(`\r\n[GazzolaLab] ${message}\r\n`);
     expect(notes).toEqual([
       { kind: 'note', text: message },
       { kind: 'crash', text: message },
@@ -540,7 +540,7 @@ describe("the card in an STM32 board's own slot", () => {
     ];
     useSimulatorStore.getState().updateBoard(id, { sdFiles });
     expect(given(id, engine)).toEqual(['big.wav', 'a.txt']);
-    const note = '[Velxio] The microSD card holds 7.9 MB, and has no room for more.wav.';
+    const note = '[GazzolaLab] The microSD card holds 7.9 MB, and has no room for more.wav.';
     await monitor(id, note);
     expect(given(id, engine)).toEqual(['big.wav', 'a.txt']);
     getStm32Bridge(id)!.onSerialData!('the end');

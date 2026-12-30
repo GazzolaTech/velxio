@@ -12,8 +12,9 @@ import type { ExampleProject } from '../data/examples';
 import { boardKindLabel, exampleBoardKinds, exampleBoardLabel } from './exampleFacts';
 import type { ExampleCard } from './exampleView';
 
-const DOMAIN = 'https://velxio.dev';
-const SITE = ' | Velxio';
+// Addresses are relative: this copy can be served from any host.
+const DOMAIN = '';
+const SITE = ' | GazzolaLab';
 /** What fits in a result before it is cut, the site's name aside. */
 const TITLE_MAX = 60;
 const DESCRIPTION_MAX = 158;
@@ -96,14 +97,14 @@ export function exampleJsonLd({ id, name, board, difficulty, picture }: ExampleC
       educationalLevel: difficulty,
       learningResourceType: 'Simulation',
       inLanguage: 'en',
-      provider: { '@type': 'Organization', name: 'Velxio', url: `${DOMAIN}/` },
+      provider: { '@type': 'Organization', name: 'GazzolaLab', url: `${DOMAIN}/` },
       ...(board ? { about: { '@type': 'Thing', name: board } } : {}),
     },
     {
       '@context': 'https://schema.org',
       '@type': 'BreadcrumbList',
       itemListElement: [
-        { '@type': 'ListItem', position: 1, name: 'Velxio', item: `${DOMAIN}/` },
+        { '@type': 'ListItem', position: 1, name: 'GazzolaLab', item: `${DOMAIN}/` },
         { '@type': 'ListItem', position: 2, name: 'Examples', item: `${DOMAIN}/examples/` },
         { '@type': 'ListItem', position: 3, name, item: url },
       ],

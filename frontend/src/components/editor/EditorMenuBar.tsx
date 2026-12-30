@@ -38,6 +38,8 @@ import {
   type EditorCommandId,
 } from '../../lib/editorCommands';
 import { automationBridge } from '../../lib/automationBridge';
+import { SOURCE_URL } from '../../lib/sourceUrl';
+import { AboutDialog } from '../layout/AboutDialog';
 import './EditorMenuBar.css';
 
 type Item =
@@ -59,22 +61,18 @@ type Item =
       code?: boolean;
     }
   | { kind: 'link'; href: string; label: string }
+  | { kind: 'action'; label: string; onClick: () => void }
   | { kind: 'separator' };
 
-// Same links the desktop app's Help menu opens (pro/desktop menu.rs) — the
-// web editor mirrors that structure so both feel like one product. They
-// replace the marketing nav this header no longer shows, opening in a new
-// tab so the editor (and any unsaved work) stays put.
-const GITHUB_URL = 'https://github.com/davidmonterocrespo24/velxio';
-const DISCORD_URL = 'https://discord.gg/3mARjJrh4E';
-// In the OSS build the marketing pages live on velxio.dev, not in this app
-// (the overlay registers them only in pro builds) — link absolute, exactly
-// like the desktop app's Help menu does.
+// The Help links open in a new tab so the editor (and any unsaved work) stays
+// put. The documentation is Velxio's own: it lives on velxio.dev, not in this
+// app (the overlay registers it only in pro builds).
 const SITE = import.meta.env.VITE_PRO_BUILD ? '' : 'https://velxio.dev';
 
 export const EditorMenuBar: React.FC = () => {
   const { t } = useTranslation();
   const [open, setOpen] = useState<'file' | 'edit' | 'view' | 'run' | 'account' | 'help' | null>(null);
+  const [aboutOpen, setAboutOpen] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
 
   // Re-render when owners (un)register their commands.
@@ -214,16 +212,11 @@ export const EditorMenuBar: React.FC = () => {
       label: t('news.kicker', "What's new"),
       optional: true,
     },
-    { kind: 'link', href: `${SITE}/docs`, label: t('header.nav.documentation', 'Documentation') },
+    { kind: 'link', href: `${SITE}/docs`, label: t('editor.menu.documentation', 'Velxio documentation') },
     { kind: 'link', href: '/examples', label: t('header.nav.examples', 'Examples') },
-    { kind: 'link', href: `${SITE}/pricing`, label: t('header.nav.pricing', 'Pricing') },
     { kind: 'separator' },
-    { kind: 'link', href: SITE || '/', label: t('editor.menu.home', 'Velxio Home') },
-    { kind: 'link', href: `${SITE}/blog/`, label: t('header.nav.blog', 'Blog') },
-    { kind: 'link', href: `${SITE}/about`, label: t('editor.menu.about', 'About Velxio') },
-    { kind: 'separator' },
-    { kind: 'link', href: DISCORD_URL, label: t('editor.menu.discord', 'Discord Community') },
-    { kind: 'link', href: GITHUB_URL, label: t('editor.menu.github', 'GitHub Repository') },
+    { kind: 'action', label: t('editor.menu.about', 'About GazzolaLab'), onClick: () => setAboutOpen(true) },
+    { kind: 'link', href: SOURCE_URL, label: t('editor.menu.github', 'GitHub Repository') },
   ];
 
   // Undo/redo render specially above (live canvas history state); the rest
@@ -296,6 +289,20 @@ export const EditorMenuBar: React.FC = () => {
     >
       <span>{item.label}</span>
     </a>
+  );
+
+  const renderAction = (item: Extract<Item, { kind: 'action' }>): React.ReactNode => (
+    <button
+      key={item.label}
+      role="menuitem"
+      className="emb-item"
+      onClick={() => {
+        setOpen(null);
+        item.onClick();
+      }}
+    >
+      <span>{item.label}</span>
+    </button>
   );
 
   const renderCommand = (item: Extract<Item, { kind: 'command' }>): React.ReactNode => (
@@ -506,6 +513,8 @@ export const EditorMenuBar: React.FC = () => {
                 <div key={`sep-${i}`} className="emb-separator" />
               ) : item.kind === 'link' ? (
                 renderLink(item)
+              ) : item.kind === 'action' ? (
+                renderAction(item)
               ) : (
                 renderCommand(item)
               ),
@@ -523,6 +532,7 @@ export const EditorMenuBar: React.FC = () => {
       {menu('run', t('editor.menu.run', 'Run'), runItems)}
       {menu('account', t('editor.menu.account', 'Account'), [])}
       {menu('help', t('editor.menu.help', 'Help'), helpItems)}
+      {aboutOpen && <AboutDialog onClose={() => setAboutOpen(false)} />}
     </div>
   );
 };
