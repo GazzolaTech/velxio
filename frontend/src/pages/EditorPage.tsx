@@ -23,7 +23,6 @@ import { tradeHeight } from '../utils/panelSplit';
 import { AppHeader } from '../components/layout/AppHeader';
 import { triggerSaveAction } from '../lib/proSaveAction';
 import { GitHubStarBanner } from '../components/layout/GitHubStarBanner';
-import { NewsAnnouncer } from '../components/layout/NewsAnnouncer';
 import { useSimulatorStore } from '../store/useSimulatorStore';
 import { useEditorStore } from '../store/useEditorStore';
 import { useCompileLogsStore } from '../store/useCompileLogsStore';
@@ -36,7 +35,6 @@ import {
 import { useAutoSaveProject } from '../hooks/useAutoSaveProject';
 import { registerEditorCommand } from '../lib/editorCommands';
 import { takeNewProjectRequest } from '../lib/newProjectRequest';
-import { whenNewsClear } from '../lib/newsGate';
 import { EditorMenuBar } from '../components/editor/EditorMenuBar';
 import { AgentControl } from '../components/editor/AgentControl';
 import type { CompilationLog } from '../utils/compilationLogger';
@@ -141,12 +139,6 @@ export const EditorPage: React.FC = () => {
   // AFTER the restoreStashedWorkspace effect — mount order is what makes
   // the pristine check see the restored draft.
   //
-  // Sequenced BEHIND the news announcement: the canvas is cleared right
-  // away, but the dialog itself waits until NewsAnnouncer reports the
-  // announcement flow is done (nothing to show, or its modal was closed).
-  // The 2.5s bound applies only while the news decision is pending, so a
-  // dead feed can't hold the dialog hostage — see lib/newsGate.ts.
-  //
   // A page that sent the person here to start something new asked for the
   // window (lib/newProjectRequest.ts): then it opens whatever is on the
   // canvas, which Cancel leaves as it is.
@@ -168,13 +160,7 @@ export const EditorPage: React.FC = () => {
     if (!pristine && !requested) return;
     starterDialogShownThisLoad = true;
     if (pristine) clearWorkspaceForStarter();
-    let cancelled = false;
-    void whenNewsClear(2500).then(() => {
-      if (!cancelled) setShowNewProjectDialog(true);
-    });
-    return () => {
-      cancelled = true;
-    };
+    setShowNewProjectDialog(true);
   }, []);
 
   // ── GitHub star prompt (show twice at most, after 10 min in the editor) ────
@@ -894,7 +880,6 @@ export const EditorPage: React.FC = () => {
           round={starRound}
         />
       )}
-      <NewsAnnouncer />
       <NewProjectDialog
         isOpen={showNewProjectDialog}
         onClose={() => setShowNewProjectDialog(false)}

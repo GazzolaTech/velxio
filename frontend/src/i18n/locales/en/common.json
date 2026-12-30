@@ -321,11 +321,5 @@
       "title": "Arduino, ESP32 and Raspberry Pi Pico simulator editor",
       "body": "Place a board, wire the parts, write the code and press Run. The sketch is compiled and runs on an emulated chip, with the Serial Monitor and the circuit next to it."
     }
-  },
-  "news": {
-    "kicker": "What's new",
-    "readMore": "Read more",
-    "gotIt": "Got it",
-    "close": "Close"
   }
 }

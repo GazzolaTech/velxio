@@ -321,11 +321,5 @@
       "title": "Arduino、ESP32 和 Raspberry Pi Pico 在线仿真编辑器",
       "body": "放置开发板，连接元件，编写代码，然后点击运行。程序会被编译并在模拟芯片上执行，串口监视器和电路就在旁边。"
     }
-  },
-  "news": {
-    "kicker": "最新动态",
-    "readMore": "了解更多",
-    "gotIt": "知道了",
-    "close": "关闭"
   }
 }
